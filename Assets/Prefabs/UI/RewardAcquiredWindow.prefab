@@ -52,15 +52,10 @@ MonoBehaviour:
   _content: {fileID: 6154446236875568063}
   _pausesGame: 1
   _iconImage: {fileID: 2593082958791197145}
-  _typeBackground: {fileID: 1539177131998444229}
-  _typeText: {fileID: 8496396465117705921}
+  _staminaCostText: {fileID: 8496396465117705921}
   _descriptionText: {fileID: 363669102232347622}
-  _abilityLabel: ABILITY
-  _abilityColor: {r: 0.8, g: 0.6, b: 0.15, a: 1}
-  _activeRuneLabel: ACTIVE RUNE
-  _activeRuneColor: {r: 0.55, g: 0.3, b: 0.85, a: 1}
-  _passiveRuneLabel: PASSIVE RUNE
-  _passiveRuneColor: {r: 0.1, g: 0.6, b: 0.65, a: 1}
+  _staminaCostFormat: "\uAE30\uB825 \uC18C\uBAA8\uB7C9: {0}"
+  _staminaCostPerSecondFormat: "\uAE30\uB825 \uC18C\uBAA8\uB7C9: \uCD08\uB2F9 {0}"
 --- !u!1 &4208377838460303852
 GameObject:
   m_ObjectHideFlags: 0
@@ -151,7 +146,7 @@ GameObject:
   - component: {fileID: 8840178419146978096}
   - component: {fileID: 1539177131998444229}
   m_Layer: 5
-  m_Name: TypeTag
+  m_Name: StaminaTag
   m_TagString: Untagged
   m_Icon: {fileID: 0}
   m_NavMeshLayer: 0
@@ -175,7 +170,7 @@ RectTransform:
   m_AnchorMin: {x: 0.5, y: 1}
   m_AnchorMax: {x: 0.5, y: 1}
   m_AnchoredPosition: {x: 0, y: -284}
-  m_SizeDelta: {x: 220, y: 46}
+  m_SizeDelta: {x: 280, y: 46}
   m_Pivot: {x: 0.5, y: 1}
 --- !u!222 &8840178419146978096
 CanvasRenderer:
@@ -198,7 +193,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   m_Material: {fileID: 0}
-  m_Color: {r: 0.75, g: 0.2, b: 0.2, a: 1}
+  m_Color: {r: 0.86, g: 0.7, b: 0.22, a: 1}
   m_RaycastTarget: 0
   m_RaycastPadding: {x: 0, y: 0, z: 0, w: 0}
   m_Maskable: 1
@@ -394,17 +389,17 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: ABILITY
+  m_text: "\uAE30\uB825 \uC18C\uBAA8\uB7C9: \uCD08\uB2F9 30"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 1f8dc2bda7ba3d449a6db0da1e262e9a, type: 2}
+  m_sharedMaterial: {fileID: 6179104454077714403, guid: 1f8dc2bda7ba3d449a6db0da1e262e9a, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
   m_fontColor32:
     serializedVersion: 2
     rgba: 4294967295
-  m_fontColor: {r: 1, g: 1, b: 1, a: 1}
+  m_fontColor: {r: 0.1, g: 0.1, b: 0.1, a: 1}
   m_enableVertexGradient: 0
   m_colorMode: 3
   m_fontColorGradient:
@@ -416,7 +411,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -606,10 +601,12 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: Description
+  m_text: "\uACF5\uC911\uC5D0\uC11C \uBCBD \uCABD\uC73C\uB85C \uC774\uB3D9\uD558\uBA74
+    \uBCBD\uC744 \uC7A1\uACE0 \uCC9C\uCC9C\uD788 \uB0B4\uB824\uC635\uB2C8\uB2E4.\n\uBCBD\uC744
+    \uC7A1\uC740 \uCC44 \uC810\uD504\uD558\uBA74 \uBCBD\uC744 \uCC28\uACE0 \uB6F0\uC5B4\uC624\uB985\uB2C8\uB2E4."
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 1f8dc2bda7ba3d449a6db0da1e262e9a, type: 2}
+  m_sharedMaterial: {fileID: 6179104454077714403, guid: 1f8dc2bda7ba3d449a6db0da1e262e9a, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -628,7 +625,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2

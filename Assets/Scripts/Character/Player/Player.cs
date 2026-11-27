@@ -240,6 +240,29 @@ public class Player : Character
         return PlayerProfile.Current.HasAbility(ability);
     }
 
+    // 해금 동작 하나가 쓰는 기력을 알려 준다. 획득 창처럼 수치를 보여 주는 UI가 쓴다. (기력 항목의 값 그대로)
+    // 벽타기는 매달려 있는 동안 1초에 쓰는 양이며 이때 isPerSecond가 true다. (붙는 순간의 시작 비용은 포함하지 않는다)
+    // 동작 하나로 정할 수 없는 값(None, 여러 동작을 묶은 값)이면 0을 반환한다.
+    public float GetAbilityStaminaCost(PlayerAbility ability, out bool isPerSecond)
+    {
+        isPerSecond = false;
+
+        switch (ability)
+        {
+            case PlayerAbility.WallSlide:
+                isPerSecond = true;
+                return _wallSlideStaminaCostPerSecond;
+            case PlayerAbility.AirJump:
+                return _airJumpStaminaCost;
+            case PlayerAbility.Dash:
+                return _dashStaminaCost;
+            case PlayerAbility.Block:
+                return _blockStaminaCost;
+            default:
+                return 0f;
+        }
+    }
+
     // 초기화 순서: 컴포넌트 참조 → 스탯 적용 → 상태 생성 → Animator 설정. 이벤트 구독과 상태기계 시작은 OnInitCompleted에서 한다.
     protected override bool OnInit(BattleContext context)
     {

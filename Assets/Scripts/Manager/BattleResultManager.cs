@@ -5,7 +5,7 @@ using UnityEngine;
 // 지금은 보스를 처치한 경우만 처리한다:
 //   보스의 사망 애니메이션이 끝남(CharacterDeathFinishedEvent) → 보스 데이터(EnemyStatsSO)의 결석을 모두 몸 가운데에서 소환해 서로 다른 방향으로 뿜어냄
 //   → 플레이어가 결석을 주움(RewardStoneCollectedEvent) → 종류에 따라 처리
-//     - 리워드 결석: 보스 데이터의 동작을 해금하고 AbilityRewardAcquiredEvent 발행(획득 창이 열림)
+//     - 리워드 결석: 보스 데이터의 동작 보상(AbilityRewardDataSO)에 적힌 동작을 해금하고 AbilityRewardAcquiredEvent 발행(획득 창이 열림)
 //     - 패시브 룬 결석: RuneSelectionRequestedEvent 발행(룬 선택 창이 열림)
 //     - 액티브 룬 결석: 창 없이 ActiveRuneAcquiredEvent 발행(룬 시스템이 생기면 받는 쪽이 저장한다)
 // 룬 선택 창은 더 이상 보스 처치 뒤에 저절로 열리지 않는다. 패시브 룬 결석을 주워야 열린다.
@@ -123,7 +123,7 @@ public class BattleResultManager : MonoBehaviour
         switch (collectedEvent.Type)
         {
             case RewardType.Ability:
-                GrantAbility();
+                GrantAbility(collectedEvent.Collector);
                 break;
             case RewardType.ActiveRune:
                 GrantActiveRune();
@@ -134,23 +134,31 @@ public class BattleResultManager : MonoBehaviour
         }
     }
 
-    // 리워드 결석: 보스 데이터의 동작을 해금하고 획득 창을 열게 한다.
-    private void GrantAbility()
+    // 리워드 결석: 보스 데이터의 동작 보상에 적힌 동작을 해금하고 획득 창을 열게 한다.
+    // 획득 창에 보여 줄 기력 소모량은 주운 플레이어의 실제 값을 읽어 함께 보낸다.
+    private void GrantAbility(Player collector)
     {
-        PlayerAbility ability = _rewardSource != null ? _rewardSource.RewardAbility : PlayerAbility.None;
+        AbilityRewardDataSO reward = _rewardSource != null ? _rewardSource.RewardAbility : null;
+        PlayerAbility ability = reward != null ? reward.Ability : PlayerAbility.None;
 
         if (ability == PlayerAbility.None)
         {
-            Debug.LogWarning("[BattleResultManager] 리워드 결석을 주웠지만 보스 데이터(EnemyStatsSO)의 Reward Ability가 비어 있어 해금할 동작이 없습니다.", this);
+            Debug.LogWarning("[BattleResultManager] 리워드 결석을 주웠지만 보스 데이터(EnemyStatsSO)의 Reward Ability가 비어 있거나 그 에셋의 동작이 Nothing이라 해금할 동작이 없습니다.", this);
         }
         else
         {
             PlayerProfile.Current.Unlock(ability);
         }
 
-        Sprite icon = _rewardSource != null ? _rewardSource.RewardAbilityIcon : null;
-        string description = _rewardSource != null ? _rewardSource.RewardAbilityDescription : string.Empty;
-        EventBus<AbilityRewardAcquiredEvent>.Publish(new AbilityRewardAcquiredEvent(ability, icon, description));
+        float staminaCost = 0f;
+        bool isStaminaCostPerSecond = false;
+
+        if (collector != null)
+        {
+            staminaCost = collector.GetAbilityStaminaCost(ability, out isStaminaCostPerSecond);
+        }
+
+        EventBus<AbilityRewardAcquiredEvent>.Publish(new AbilityRewardAcquiredEvent(reward, staminaCost, isStaminaCostPerSecond));
     }
 
     // 액티브 룬 결석: 창 없이 바로 얻는다. 룬을 저장·장착하는 쪽은 룬 시스템을 만들 때 이 이벤트를 받는다.

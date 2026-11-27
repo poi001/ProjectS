@@ -184,13 +184,15 @@ public class RewardStone : MonoBehaviour
             return;
         }
 
-        if (other.GetComponentInParent<Player>() == null)
+        Player collector = other.GetComponentInParent<Player>();
+
+        if (collector == null)
         {
             return;
         }
 
         _isCollected = true;
-        EventBus<RewardStoneCollectedEvent>.Publish(new RewardStoneCollectedEvent(_rewardType));
+        EventBus<RewardStoneCollectedEvent>.Publish(new RewardStoneCollectedEvent(_rewardType, collector));
         Destroy(gameObject);
     }
 }
