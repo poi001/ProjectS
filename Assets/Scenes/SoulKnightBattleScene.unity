@@ -2061,7 +2061,7 @@ PrefabInstance:
       objectReference: {fileID: 696719000}
     - target: {fileID: 8265687570875699312, guid: e2536d149679ecf49bb4caefe0b8401c, type: 3}
       propertyPath: _testUnlockedAbilities
-      value: 6
+      value: 2
       objectReference: {fileID: 0}
     m_RemovedComponents: []
     m_RemovedGameObjects: []

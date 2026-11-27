@@ -4,7 +4,7 @@ using UnityEngine;
 // 원본 스프라이트는 왼쪽 벽에 붙은 모습이므로 벽 반대쪽을 바라보게 해서 오른쪽 벽이면 좌우를 뒤집는다.
 // 시작할 때 공중 대시를 다시 채운다. (공중 점프는 땅에 닿아야만 채워진다)
 // 기력: 시작할 때 시작 비용을 한 번 소모하고, 매달려 있는 동안 시간에 따라 연속해서 소모한다. 기력이 바닥나면 벽에서 떨어진다. (Player의 기력 항목, GDD 4.5)
-// 점프 → 벽 점프(벽 점프를 얻었을 때), 대시 → 벽 반대쪽으로 대시(대시를 얻었을 때), 벽 쪽 키를 떼거나 벽이 끝나거나 기력이 바닥나면 → Fall, 땅에 닿으면 → Idle/Run.
+// 점프 → 벽 점프(벽타기에 포함된 동작이라 따로 얻지 않는다), 대시 → 벽 반대쪽으로 대시(대시를 얻었을 때), 벽 쪽 키를 떼거나 벽이 끝나거나 기력이 바닥나면 → Fall, 땅에 닿으면 → Idle/Run.
 // 벽에 붙어 있는 동안 공격 입력은 받지 않는다. (벽에서 떨어진 뒤 버퍼 시간 안이면 점프 공격으로 이어진다)
 public class PlayerWallSlideState : PlayerState
 {
@@ -52,8 +52,8 @@ public class PlayerWallSlideState : PlayerState
             return;
         }
 
-        // 벽 점프를 얻지 못했으면(Knight 처치) 점프 입력이 있어도 벽에 붙은 채로 둔다.
-        if (owner.InputHandler.HasBufferedJump && owner.HasAbility(PlayerAbility.WallJump))
+        // 벽 점프는 벽타기에 포함된 동작이다. 벽에 붙어 있다면 이미 벽타기를 얻은 것이므로 따로 확인하지 않는다.
+        if (owner.InputHandler.HasBufferedJump)
         {
             owner.WallJumpState.SetDirection(-_wallDirection);
             stateMachine.ChangeState(owner.WallJumpState);

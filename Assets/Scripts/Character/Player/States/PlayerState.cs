@@ -159,7 +159,7 @@ public abstract class PlayerState : State<Player>
     // 공중에서 벽 쪽으로 이동 키를 누르고 있고 그쪽 벽에 닿아 있으면 벽타기로 전환한다. 전환했다면 true를 반환한다.
     // 올라가는 중에는 붙지 않는다. (벽 옆에서 뛰어오르는 점프가 끊기지 않게 하고, 벽 점프 직후 같은 벽에 다시 붙지 않게 한다)
     // 벽타기를 시작할 기력(시작 비용)이 모자라면 붙지 않는다. (같은 벽에 다시 붙는 것은 막지 않는다. 기력이 벽타기 반복을 제한한다)
-    // 벽타기를 얻지 못했으면(Knight 처치) 벽에 닿아도 붙지 않는다.
+    // 벽타기를 얻지 못했으면(Knight 처치) 벽에 닿아도 붙지 않는다. 벽 점프는 벽타기에 포함되어 있어, 붙지 못하면 벽 점프도 할 수 없다.
     protected bool TryChangeToWallSlideState()
     {
         if (!owner.HasAbility(PlayerAbility.WallSlide))

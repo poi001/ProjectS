@@ -18,7 +18,7 @@ public class BattleSceneInitialManager : MonoBehaviour
     [SerializeField] private Enemy _bossPrefab;
 
     [Header("플레이어 해금 (테스트용, 임시)")]
-    [Tooltip("전투를 시작할 때 플레이어가 이미 얻은 것으로 칠 동작입니다. 보스 처치로 동작을 주는 흐름이 생기기 전까지 테스트용으로 씁니다.\n기본은 Nothing(모두 잠금, 실제 게임 시작과 같음)입니다. 벽 점프가 필요한 보스 등은 씬의 BattleManagers 인스턴스에서 필요한 동작만 골라 테스트합니다.")]
+    [Tooltip("전투를 시작할 때 플레이어가 이미 얻은 것으로 칠 동작입니다. 보스 처치로 동작을 주는 흐름이 생기기 전까지 테스트용으로 씁니다.\n기본은 Nothing(모두 잠금, 실제 게임 시작과 같음)입니다. 벽타기(벽 점프 포함)가 필요한 보스 등은 씬의 BattleManagers 인스턴스에서 필요한 동작만 골라 테스트합니다.")]
     [SerializeField] private PlayerAbility _testUnlockedAbilities = PlayerAbility.None;
 
     [Tooltip("전투를 시작할 때 회복 아이템(물약·음식)을 장착한 것으로 칠지 여부입니다. 장착 시스템이 생기기 전까지 테스트용으로 씁니다.\n끄면(기본) 체력 회복을 쓸 수 없습니다.")]
