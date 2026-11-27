@@ -157,6 +157,8 @@ MonoBehaviour:
   - {fileID: 7133364716566721989}
   - {fileID: 6907491881842480499}
   - {fileID: 8588996288462835484}
+  _confirmAction: {fileID: 4152548645976187505, guid: ca5b52fc17a8f5144bbc96fb53f6bea1, type: 3}
+  _confirmInputDelay: 0.3
   _popRoot: {fileID: 7706274108649183675}
   _popStartScale: 0.05
   _popDuration: 0.15

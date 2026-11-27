@@ -79,10 +79,11 @@ MonoBehaviour:
   m_OnCullStateChanged:
     m_PersistentCalls:
       m_Calls: []
-  m_text: Press Z or click to close
+  m_text: "\uACF5\uACA9\uD0A4\uB97C \uB204\uB974\uAC70\uB098 \uD654\uBA74\uC744 \uD074\uB9AD\uD558\uBA74
+    \uCC3D\uC774 \uB2EB\uD799\uB2C8\uB2E4"
   m_isRightToLeft: 0
-  m_fontAsset: {fileID: 11400000, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
-  m_sharedMaterial: {fileID: 2180264, guid: 8f586378b4e144a9851e7b34d9b748ee, type: 2}
+  m_fontAsset: {fileID: 11400000, guid: 1f8dc2bda7ba3d449a6db0da1e262e9a, type: 2}
+  m_sharedMaterial: {fileID: 6179104454077714403, guid: 1f8dc2bda7ba3d449a6db0da1e262e9a, type: 2}
   m_fontSharedMaterials: []
   m_fontMaterial: {fileID: 0}
   m_fontMaterials: []
@@ -101,7 +102,7 @@ MonoBehaviour:
   m_spriteAsset: {fileID: 0}
   m_tintAllSprites: 0
   m_StyleSheet: {fileID: 0}
-  m_TextStyleHashCode: 0
+  m_TextStyleHashCode: -1183493901
   m_overrideHtmlColors: 0
   m_faceColor:
     serializedVersion: 2
@@ -164,7 +165,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _window: {fileID: 0}
-  _closeKey: 40
+  _closeAction: {fileID: 4152548645976187505, guid: ca5b52fc17a8f5144bbc96fb53f6bea1, type: 3}
   _closesOnClick: 1
   _inputDelay: 0.3
   _canvasGroup: {fileID: 1077833327409638925}

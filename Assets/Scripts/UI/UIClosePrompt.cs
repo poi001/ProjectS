@@ -6,7 +6,9 @@ using UnityEngine.InputSystem;
 // "키를 누르거나 화면을 클릭하면 창이 닫힌다"는 안내 글과, 그 입력으로 창을 닫는 기능을 묶은 공용 컴포넌트.
 // 닫는 방법이 "아무 데나 누르기"뿐인 창(획득 창 등)의 Content 아래에 UIClosePrompt 프리팹을 넣고 Window에 그 창을 연결해 쓴다.
 //  - 안내 글: 켜져 있는 동안 CanvasGroup의 투명도를 오르내려 깜빡인다. 문구는 이 오브젝트의 글자(TextMeshPro)에서 바꾼다.
-//  - 닫기: 정해 둔 키(기본 Z)를 누르거나 화면 아무 곳이나 왼쪽 클릭하면 CloseRequested를 알리고 연결한 창을 닫는다.
+//  - 닫기: 정해 둔 입력(기본은 플레이어의 공격 입력 Player/Attack)을 누르거나 화면 아무 곳이나 왼쪽 클릭하면 CloseRequested를 알리고 연결한 창을 닫는다.
+//    입력은 키가 아니라 Input Action으로 받으므로 공격 키의 바인딩을 바꾸면 닫는 키도 함께 바뀐다. (안내 글의 문구도 "공격키"로 적어 둔다)
+//    창이 게임을 멈춘 동안 플레이어는 입력이 잠겨 있으므로(Player.RefreshInputLock) 창을 닫으려고 누른 공격 입력으로 공격이 나가지 않는다.
 // 창의 Content가 켜질 때 함께 켜지고 꺼질 때 함께 꺼지므로, 창이 열려 있는 동안에만 입력을 받는다.
 // 창이 게임을 일시정지해도 동작하도록 깜빡임과 입력 대기는 실제 시간으로 센다.
 public class UIClosePrompt : MonoBehaviour
@@ -16,8 +18,8 @@ public class UIClosePrompt : MonoBehaviour
     [SerializeField] private UIWindow _window;
 
     [Header("입력")]
-    [Tooltip("누르면 창을 닫는 키입니다. 안내 글의 문구와 맞춥니다.")]
-    [SerializeField] private Key _closeKey = Key.Z;
+    [Tooltip("누르면 창을 닫는 입력입니다. 기본은 플레이어의 공격 입력(PlayerInputActions의 Player/Attack)이며, 안내 글의 문구와 맞춥니다.\n비워 두면 키로는 닫지 않습니다.")]
+    [SerializeField] private InputActionReference _closeAction;
     [Tooltip("켜면 화면 아무 곳이나 마우스 왼쪽 버튼으로 눌러도 창을 닫습니다.")]
     [SerializeField] private bool _closesOnClick = true;
     [Tooltip("창이 열린 뒤 이 시간 동안은 닫는 입력을 받지 않습니다. 창이 뜨기 직전에 누르고 있던 입력으로 바로 닫히는 것을 막습니다. 실제 시간 기준입니다. (단위: 초)")]
@@ -42,6 +44,13 @@ public class UIClosePrompt : MonoBehaviour
     {
         _enabledTime = Time.unscaledTime;
 
+        // 프로젝트의 입력 에셋에 있는 액션은 기본으로 꺼져 있으므로 창이 열려 있는 동안만 켠다.
+        // (플레이어는 같은 에셋을 복사한 자기 인스턴스를 쓰므로 여기서 켜고 꺼도 플레이어 입력에는 영향이 없다)
+        if (_closeAction != null && _closeAction.action != null)
+        {
+            _closeAction.action.Enable();
+        }
+
         if (_canvasGroup == null)
         {
             return;
@@ -58,6 +67,11 @@ public class UIClosePrompt : MonoBehaviour
 
     private void OnDisable()
     {
+        if (_closeAction != null && _closeAction.action != null)
+        {
+            _closeAction.action.Disable();
+        }
+
         if (_blinkTween != null)
         {
             _blinkTween.Kill();
@@ -82,9 +96,7 @@ public class UIClosePrompt : MonoBehaviour
 
     private bool WasClosePressed()
     {
-        Keyboard keyboard = Keyboard.current;
-
-        if (keyboard != null && _closeKey != Key.None && keyboard[_closeKey].wasPressedThisFrame)
+        if (_closeAction != null && _closeAction.action != null && _closeAction.action.WasPressedThisFrame())
         {
             return true;
         }

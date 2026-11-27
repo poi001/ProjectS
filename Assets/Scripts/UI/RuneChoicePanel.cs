@@ -6,14 +6,14 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 // 룬 선택 창의 패널 하나. 위에서부터 아이콘, 이름, 갈래 표시(공격·방어·보조), 설명창이 있고 패널 전체가 버튼이다.
-// RuneSelectWindow가 Setup으로 룬을 채우고 Picked를 구독한다. 누르면(클릭 또는 Enter) 그 룬으로 Picked를 알린다.
+// RuneSelectWindow가 Setup으로 룬을 채우고 Picked를 구독한다. 누르면(클릭 또는 공격키) 그 룬으로 Picked를 알린다.
 // 마우스를 올리면 그 패널을 선택 상태로 바꿔, 키보드 선택과 마우스 강조가 한 패널에만 보이게 한다.
 // 연출(DOTween, 일시정지 중에 재생되므로 실제 시간으로 보간):
 //  - 마우스를 올리거나 키보드(←/→)로 선택을 옮겨 오면 좌우로 빠르게 아주 약간 기울어진다.
 //  - 좌클릭을 누르면 살짝 작아지고, 떼면 원래 크기로 돌아온다. 패널 위에서 뗐다면 원래 크기로 돌아온 뒤에 룬 선택이 확정된다.
 //  - 누른 채로 마우스가 패널 밖으로 나가면 눌림 연출(작아진 크기, 눌린 색)을 모두 취소하고 누르기 전 모습으로 돌아온다. (밖에서 떼면 고르지 않는다)
 //    누른 채로 다시 패널 위로 돌아오면 다시 눌린 모습이 된다. (그대로 떼면 고르게 되므로 눌린 모습을 다시 보여 준다)
-//  - Enter로 고르면 작아졌다가 돌아오는 연출을 이어서 보여 준 뒤 확정된다.
+//  - 공격키로 고르면(창이 버튼에 Submit을 보낸다) 작아졌다가 돌아오는 연출을 이어서 보여 준 뒤 확정된다.
 // 연출은 자식 Visual만 움직인다. 클릭 판정을 받는 패널 루트는 움직이지 않아, 기울거나 작아져도 마우스가 패널 밖으로 벗어나지 않는다.
 public class RuneChoicePanel : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler, ISelectHandler
 {
@@ -256,7 +256,7 @@ public class RuneChoicePanel : MonoBehaviour, IPointerEnterHandler, IPointerExit
         }
     }
 
-    // 클릭(패널 위에서 좌클릭을 뗌) 또는 Enter로 골랐을 때. 원래 크기로 돌아오는 연출이 끝난 뒤에 확정한다.
+    // 클릭(패널 위에서 좌클릭을 뗌) 또는 공격키로 골랐을 때. 원래 크기로 돌아오는 연출이 끝난 뒤에 확정한다.
     private void OnButtonClicked()
     {
         if (_rune == null || _isConfirming || _isInputLocked)
@@ -280,7 +280,7 @@ public class RuneChoicePanel : MonoBehaviour, IPointerEnterHandler, IPointerExit
 
         Sequence sequence = DOTween.Sequence();
 
-        // 마우스로 눌렀다면 이미 작아져 있다. Enter로 골랐거나 아주 빠르게 클릭해 아직 작아지지 않았다면 작아지는 연출부터 보여 준다.
+        // 마우스로 눌렀다면 이미 작아져 있다. 공격키로 골랐거나 아주 빠르게 클릭해 아직 작아지지 않았다면 작아지는 연출부터 보여 준다.
         if (_visual.localScale.x > (_pressedScale + 1f) * 0.5f)
         {
             sequence.Append(_visual.DOScale(_pressedScale, _pressDuration).SetEase(Ease.OutQuad));
