@@ -1,0 +1,32 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 505012755ba0c814d9dbab65acbfd250, type: 3}
+  m_Name: Shop_TownRune
+  m_EditorClassIdentifier: 
+  _shopName: "\uB8EC \uC0C1\uC810"
+  _items:
+  - {fileID: 11400000, guid: 2d3aa19d36314ba48b041c7a1fc8531b, type: 2}
+  - {fileID: 11400000, guid: 5d34bb884fa186e4da55b14e48d73210, type: 2}
+  - {fileID: 11400000, guid: 7244767662b21954f918d6cb9aa21497, type: 2}
+  - {fileID: 11400000, guid: 081ec69e6810272438ffd2eda87ba77e, type: 2}
+  - {fileID: 11400000, guid: b972444effabd174588f60bfb3b18e98, type: 2}
+  - {fileID: 11400000, guid: f3d244bec2e764145b124b89eb768b9e, type: 2}
+  - {fileID: 11400000, guid: 7ccbbb637b312664abb93fa2bf11d2bd, type: 2}
+  - {fileID: 11400000, guid: 83afe86b35765f84aad3fb0c243d85fe, type: 2}
+  - {fileID: 11400000, guid: 9367cab30340a454dbf9d7f1a63088a0, type: 2}
+  - {fileID: 11400000, guid: 2bc6852e30ae27e4798356deb44028dd, type: 2}
+  - {fileID: 11400000, guid: 87dfce636371d5248ae3e32a81fb97a8, type: 2}
+  - {fileID: 11400000, guid: ea77fba5542520246995c8ab9d0e5843, type: 2}
+  - {fileID: 11400000, guid: fd3c1bd142025d145806b21afa0db7f7, type: 2}
+  - {fileID: 11400000, guid: 02d6f0eb1b79ebd498f12480ff761c24, type: 2}
+  - {fileID: 11400000, guid: b27b8a7921b054846a8c97d9c7eb128d, type: 2}
+  - {fileID: 11400000, guid: 28e2e5dfb1650874999805025581d510, type: 2}

@@ -7,6 +7,7 @@ using UnityEngine.InputSystem;
 // 입력 잠금(SetLocked): 시네마틱처럼 조작을 받지 않아야 할 때 켠다. 잠근 동안 이동 입력은 0으로 읽히고 점프/공격/대시/블로킹/스킬 입력은 버려진다.
 // 키 입력 자체는 계속 받아 두므로, 방향키를 누른 채로 잠금이 풀리면 다시 누르지 않아도 바로 움직인다.
 // 잠근 채로 공격만 허용(SetAttackAllowedWhileLocked): 잠금 중에도 공격 입력만 받는다. 이동·점프·대시는 그대로 막힌다. (Mushroom 반응속도 기믹)
+// 상호작용(Interact, 위 방향키): 포탈처럼 플레이어가 닿아 있는 물체가 이번 프레임에 눌렸는지(WasInteractPressedThisFrame)를 물어본다. 버퍼에 보관하지 않는다.
 public class PlayerInputHandler : MonoBehaviour
 {
     [Header("입력 버퍼")]
@@ -50,6 +51,9 @@ public class PlayerInputHandler : MonoBehaviour
 
     // 체력 회복 키(위 방향키)를 지금 누르고 있는지 여부. 잠겨 있으면 누르고 있어도 false다.
     public bool IsHealHeld => !IsLocked && _inputActions.Player.Heal.IsPressed();
+
+    // 상호작용 키(위 방향키)를 이번 프레임에 눌렀는지 여부. 잠겨 있으면 눌러도 false다. Update에서 확인한다.
+    public bool WasInteractPressedThisFrame => !IsLocked && _inputActions.Player.Interact.WasPressedThisFrame();
 
     private void Awake()
     {
