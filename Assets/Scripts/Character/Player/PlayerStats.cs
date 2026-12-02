@@ -13,6 +13,7 @@ using System.Collections.Generic;
 // - 정수로 보여 주는 UI는 ToDisplayInt로 소수점 첫째 자리에서 반올림해 표시한다.
 //
 // 보정을 거는 쪽(패시브 룬, 장비 등)은 AddModifier에 자기 자신을 source로 넘기고, 효과가 끝나면 RemoveModifiers(source)로 한꺼번에 걷는다.
+// 스탯이 보정으로 늘지 않게 막을 수도 있다. (AddIncreaseBlock / RemoveIncreaseBlocks, 룬 "광전사")
 // 값이 바뀐 스탯은 Changed로 알린다. (최대 체력, 이동속도처럼 다른 컴포넌트에 넣어 둔 값은 Player가 받아 다시 넣는다)
 public class PlayerStats : IDisposable
 {
@@ -20,6 +21,12 @@ public class PlayerStats : IDisposable
     {
         public PlayerStatType StatType;
         public float Percent;
+        public object Source;
+    }
+
+    private struct IncreaseBlockEntry
+    {
+        public PlayerStatType StatType;
         public object Source;
     }
 
@@ -37,6 +44,8 @@ public class PlayerStats : IDisposable
     // 다시 계산할 때 값이 바뀐 스탯을 표시해 두는 임시 버퍼. 모든 값을 갱신한 뒤에 한꺼번에 알리기 위함이다.
     private readonly bool[] _changedFlags = new bool[StatCount];
     private readonly List<ModifierEntry> _modifiers = new List<ModifierEntry>();
+    // 증가를 막아 둔 스탯. 막힌 스탯은 보정의 합이 양수여도 늘지 않는다. (AddIncreaseBlock)
+    private readonly List<IncreaseBlockEntry> _increaseBlocks = new List<IncreaseBlockEntry>();
     private readonly Action _baseStatsChangedHandler;
     // 다시 계산해 알리는 중인지 여부와, 그 도중에 다시 계산해 달라는 요청이 들어왔는지 여부 (Recalculate)
     private bool _isRecalculating;
@@ -103,8 +112,64 @@ public class PlayerStats : IDisposable
         AddModifier(modifier.StatType, modifier.Percent, source);
     }
 
+    // 보정 여러 개를 한 번에 건다. 보정마다 다시 계산하지 않고 모두 건 뒤 한 번만 계산한다.
+    // scale: 각 보정 값에 곱하는 배수 (중첩 수 등). 1이면 적힌 값 그대로다.
+    public void AddModifiers(IReadOnlyList<PlayerStatModifier> modifiers, float scale, object source)
+    {
+        if (modifiers == null || modifiers.Count == 0)
+        {
+            return;
+        }
+
+        for (int i = 0; i < modifiers.Count; i++)
+        {
+            _modifiers.Add(new ModifierEntry { StatType = modifiers[i].StatType, Percent = modifiers[i].Percent * scale, Source = source });
+        }
+
+        Recalculate();
+    }
+
+    // source가 건 보정을 모두 걷고 새 보정 하나로 바꾼다. 걷고 다시 거는 사이에 스탯이 잠깐 기본값으로 돌아가지 않도록 한 번만 계산한다.
+    // 값이 바뀌는 버프(중첩, 누적, 비례 효과)는 RemoveModifiers와 AddModifier를 따로 부르지 말고 이것을 쓴다. percent가 0이면 걷기만 한다.
+    public void SetModifier(PlayerStatType statType, float percent, object source)
+    {
+        RemoveModifierEntries(source);
+
+        if (percent != 0f)
+        {
+            _modifiers.Add(new ModifierEntry { StatType = statType, Percent = percent, Source = source });
+        }
+
+        Recalculate();
+    }
+
+    // source가 건 보정을 모두 걷고 새 보정 목록(각 값 × scale)으로 바꾼다. 한 번만 계산한다. (SetModifier의 목록판)
+    public void SetModifiers(IReadOnlyList<PlayerStatModifier> modifiers, float scale, object source)
+    {
+        RemoveModifierEntries(source);
+
+        if (modifiers != null)
+        {
+            for (int i = 0; i < modifiers.Count; i++)
+            {
+                _modifiers.Add(new ModifierEntry { StatType = modifiers[i].StatType, Percent = modifiers[i].Percent * scale, Source = source });
+            }
+        }
+
+        Recalculate();
+    }
+
     // source가 건 보정을 모두 걷는다.
     public void RemoveModifiers(object source)
+    {
+        if (RemoveModifierEntries(source))
+        {
+            Recalculate();
+        }
+    }
+
+    // source가 건 보정을 목록에서 뺀다. 다시 계산하지는 않는다. 하나라도 뺐으면 true를 반환한다.
+    private bool RemoveModifierEntries(object source)
     {
         bool isRemoved = false;
 
@@ -113,6 +178,49 @@ public class PlayerStats : IDisposable
             if (ReferenceEquals(_modifiers[i].Source, source))
             {
                 _modifiers.RemoveAt(i);
+                isRemoved = true;
+            }
+        }
+
+        return isRemoved;
+    }
+
+    // 스탯에 걸려 있는 보정의 합. (단위: %) 증가를 막아 둔 스탯이어도 막기 전의 합을 돌려준다.
+    // "추가된 최대체력에 비례" 같은 효과가 보정으로 얼마나 늘었는지 읽을 때 쓴다.
+    public float GetModifierPercent(PlayerStatType statType)
+    {
+        float percent = 0f;
+
+        for (int i = 0; i < _modifiers.Count; i++)
+        {
+            if (_modifiers[i].StatType == statType)
+            {
+                percent += _modifiers[i].Percent;
+            }
+        }
+
+        return percent;
+    }
+
+    // 스탯이 보정으로 늘지 않게 막는다. 막힌 동안에는 보정의 합이 양수여도 기본값 그대로이고, 합이 음수면 평소처럼 줄어든다.
+    // 보정 하나하나가 아니라 합으로 본다. (+30%와 -10%가 함께 걸려 있으면 합 +20%가 막혀 기본값이 된다)
+    // source: 막은 쪽. RemoveIncreaseBlocks로 풀 때의 열쇠다. 여러 쪽이 같은 스탯을 막으면 모두 풀려야 다시 늘어난다.
+    public void AddIncreaseBlock(PlayerStatType statType, object source)
+    {
+        _increaseBlocks.Add(new IncreaseBlockEntry { StatType = statType, Source = source });
+        Recalculate();
+    }
+
+    // source가 막아 둔 스탯을 모두 푼다.
+    public void RemoveIncreaseBlocks(object source)
+    {
+        bool isRemoved = false;
+
+        for (int i = _increaseBlocks.Count - 1; i >= 0; i--)
+        {
+            if (ReferenceEquals(_increaseBlocks[i].Source, source))
+            {
+                _increaseBlocks.RemoveAt(i);
                 isRemoved = true;
             }
         }
@@ -184,10 +292,28 @@ public class PlayerStats : IDisposable
             }
         }
 
+        if (percent > 0m && IsIncreaseBlocked(statType))
+        {
+            percent = 0m;
+        }
+
         decimal value = IsPercentPoint(statType) ? baseValue + percent : baseValue * (1m + percent / 100m);
         GetLimits(statType, out decimal min, out decimal max);
         value = Math.Min(max, Math.Max(min, value));
         return (float)Math.Round(value, DecimalPlaces, MidpointRounding.AwayFromZero);
+    }
+
+    private bool IsIncreaseBlocked(PlayerStatType statType)
+    {
+        for (int i = 0; i < _increaseBlocks.Count; i++)
+        {
+            if (_increaseBlocks[i].StatType == statType)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // 계산용 decimal로 바꾼다. 숫자가 아니거나(NaN) 무한대·지나치게 큰 값은 decimal로 바꿀 수 없어 예외가 나므로 범위 안으로 막는다. (NaN은 0)

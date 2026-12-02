@@ -1,0 +1,20 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: c09bdfc462d20a84cab6e46a0ead2515, type: 3}
+  m_Name: Rune_ChargedStrike
+  m_EditorClassIdentifier: 
+  _runeName: "\uC77C\uACA9 \uC7A5\uC804"
+  _icon: {fileID: 0}
+  _description: "\uC2A4\uD0AC \uC0AC\uC6A9 \uD6C4 \uB2E4\uC74C \uAE30\uBCF8 \uACF5\uACA9\uC758
+    \uCE58\uBA85\uD0C0\uD655\uB960 50% \uC99D\uAC00"
+  _category: 0
+  _critChanceBonus: 50

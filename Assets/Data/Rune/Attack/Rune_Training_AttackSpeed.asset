@@ -10,12 +10,12 @@ MonoBehaviour:
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: af681fc425360a54ca49caa550a1d2e4, type: 3}
-  m_Name: TempRune_Defense
+  m_Name: Rune_Training_AttackSpeed
   m_EditorClassIdentifier: 
-  _runeName: TEMP DEFENSE RUNE
+  _runeName: "\uB2E8\uB828(\uACF5\uACA9\uC18D\uB3C4)"
   _icon: {fileID: 0}
-  _description: 'Temporary rune for testing.
-
-    Damage taken -10%. (No effect yet)'
-  _category: 1
-  _modifiers: []
+  _description: "\uACF5\uACA9\uC18D\uB3C4 10% \uC99D\uAC00"
+  _category: 0
+  _modifiers:
+  - _statType: 2
+    _percent: 10

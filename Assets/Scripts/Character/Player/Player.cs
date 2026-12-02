@@ -135,6 +135,18 @@ public class Player : Character
     private bool _isDealingAttackHit;
     private float _attackHitDamageDealt;
 
+    // 전투 효과(패시브 룬 등)가 구독하는 알림. 구독한 쪽은 효과가 끝날 때 반드시 구독을 푼다.
+    // 기력을 소모했을 때. 인자는 실제로 소모한 양이다. 벽에 매달려 있는 동안에는 프레임마다 호출된다.
+    public event System.Action<float> StaminaConsumed;
+    // 스킬(장착한 액티브 룬)을 시전했을 때
+    public event System.Action SkillCast;
+    // 기본 공격의 한 단계(콤보 한 타의 동작)를 시작했을 때. 지상·공중 모두 알린다.
+    public event System.Action<PlayerAttackStep> AttackStepStarted;
+    // 지상 콤보를 시작하려 할 때. 구독자가 시작할 콤보 단계를 바꿀 수 있다. (GetGroundComboStartIndex)
+    public event PlayerComboStartHandler GroundComboStarting;
+    // 기본 공격의 타격 한 번을 판정하기 직전. 구독자가 이번 타격의 피해·치명타 확률 보정을 더할 수 있다. (PerformAttackHit)
+    public event PlayerAttackHitHandler AttackHitPreparing;
+
     public PlayerInputHandler InputHandler { get; private set; }
     public new PlayerAnimation Animation => _playerAnimation;
     // 보정까지 적용한 최종 스탯. 전투 중의 수치는 이 값을 쓴다.
@@ -326,6 +338,7 @@ public class Player : Character
         EventBus<CinematicEndedEvent>.Subscribe(OnCinematicEnded);
         EventBus<GamePauseChangedEvent>.Subscribe(OnGamePauseChanged);
         EventBus<DamageTakenEvent>.Subscribe(OnDamageTaken);
+        EventBus<RuneEquipmentChangedEvent>.Subscribe(OnRuneEquipmentChanged);
         _runtimeStats.Changed += OnStatChanged;
         // 장착한 룬을 만들고 패시브 룬을 발동한다. 스탯 보정이 체력·이동속도 등에 반영되도록 스탯 구독 뒤에 한다.
         _runes.Init(this, PlayerProfile.Current);
@@ -360,6 +373,7 @@ public class Player : Character
         EventBus<CinematicEndedEvent>.Unsubscribe(OnCinematicEnded);
         EventBus<GamePauseChangedEvent>.Unsubscribe(OnGamePauseChanged);
         EventBus<DamageTakenEvent>.Unsubscribe(OnDamageTaken);
+        EventBus<RuneEquipmentChangedEvent>.Unsubscribe(OnRuneEquipmentChanged);
 
         // 룬을 끝내며 스탯 보정이 걷힐 때 체력·애니메이터 등에 다시 넣지 않도록 스탯 구독을 먼저 푼다. (씬이 내려가며 파괴되는 중일 수 있다)
         if (_runtimeStats != null)
@@ -434,6 +448,27 @@ public class Player : Character
         }
     }
 
+    // 지상 콤보를 시작할 때 PlayerAttackState가 호출한다. 몇 번째 단계부터 시작할지 돌려준다. (0이 1타) 평소에는 0이다.
+    // 패시브 룬 등이 GroundComboStarting을 받아 시작 단계를 바꿀 수 있다. (룬 "마검")
+    // 시네마틱이 콤보를 막아 둔 동안에는 묻지 않고 1타로 시작한다. (구독자의 효과도 소모되지 않는다)
+    public int GetGroundComboStartIndex()
+    {
+        if (IsComboBlocked)
+        {
+            return 0;
+        }
+
+        int startComboIndex = 0;
+        GroundComboStarting?.Invoke(ref startComboIndex);
+        return Mathf.Clamp(startComboIndex, 0, Mathf.Max(0, ComboCount - 1));
+    }
+
+    // 기본 공격의 한 단계를 시작할 때(콤보를 시작할 때와 다음 타로 이어갈 때) 공격 상태가 호출한다.
+    public void NotifyAttackStepStarted(int comboIndex, bool isAir)
+    {
+        AttackStepStarted?.Invoke(new PlayerAttackStep(comboIndex, isAir));
+    }
+
     // 시네마틱 중 플레이어를 targetX까지 duration초에 걸쳐 가로로 부드럽게 옮기고 facingDirection(오른쪽 1, 왼쪽 -1) 쪽을 보게 한다.
     // 시네마틱을 연 쪽이 자리 배치에 쓴다. 조작이 잠겨 있어 자세는 제자리 자세(Idle) 그대로이며, 세로는 중력에 맡긴다.
     // 벽에 막히면 그 자리에서 멈춘 채 시간이 끝난다. 시네마틱이 끝나거나 죽으면 중간에 멈춘다.
@@ -469,6 +504,13 @@ public class Player : Character
         }
     }
 
+    // 룬 창에서 장착을 바꿨을 때: 바뀐 장착 정보로 룬을 다시 만든다. (이전 룬을 끝내고 새로 발동)
+    // 룬 창은 아웃게임에서만 열리므로 전투 도중에는 오지 않는다.
+    private void OnRuneEquipmentChanged(RuneEquipmentChangedEvent changedEvent)
+    {
+        _runes.Init(this, PlayerProfile.Current);
+    }
+
     // 일시정지(옵션 창 등) 동안에는 조작을 받지 않는다. 멈춘 동안 누른 키가 다시 진행될 때 뒤늦게 실행되지 않게 한다.
     private void OnGamePauseChanged(GamePauseChangedEvent pauseEvent)
     {
@@ -498,6 +540,8 @@ public class Player : Character
         }
 
         UpdateStaminaRegen();
+        // 룬의 시간 효과(지속 시간이 끝난 버프 걷기, 공중 여부에 따른 보정 등)를 이번 프레임의 동작보다 먼저 갱신한다.
+        _runes.Tick(Time.deltaTime);
         _stateMachine.LogicUpdate();
     }
 
@@ -522,8 +566,15 @@ public class Player : Character
             return;
         }
 
+        float staminaBefore = _stamina.CurrentStamina;
         _stamina.Drain(amount);
         _staminaRegenReadyTime = Time.time + _staminaRegenDelay;
+        float consumedAmount = staminaBefore - _stamina.CurrentStamina;
+
+        if (consumedAmount > 0f)
+        {
+            StaminaConsumed?.Invoke(consumedAmount);
+        }
     }
 
     // 벽타기를 시작할 때(벽에 붙는 순간) PlayerWallSlideState가 호출한다. 시작 비용을 한 번 소모한다.
@@ -561,6 +612,7 @@ public class Player : Character
         if (_runes.ActiveRune != null)
         {
             _runes.ActiveRune.Cast();
+            SkillCast?.Invoke();
         }
     }
 
@@ -721,10 +773,15 @@ public class Player : Character
     // 일반 공격(지상·공중 콤보)의 타격 한 번을 판정한다. 공격 상태가 타격 프레임마다 호출한다.
     // 타격마다 치명타 확률 스탯으로 치명타를 굴리고, 치명타면 피해에 치명타 배율(기본 2배)을 곱한다. 한 번의 타격에 여러 대상이 맞으면 모두 같은 결과다.
     // 이 타격으로 실제로 입힌 피해 중 피해 흡수량 스탯(%)만큼 체력을 회복한다.
-    public void PerformAttackHit(PlayerAttack attack)
+    // comboIndex: 이 타격이 속한 콤보 단계(0이 1타), isAir: 공중 공격 여부. 타격 직전 알림(AttackHitPreparing)에 실어 보낸다.
+    // 구독자(패시브 룬 등)가 더한 이번 타격만의 보정은 치명타 확률에 더하고 피해에 곱한다. (피해 × (1 + 피해 보정 합 / 100))
+    public void PerformAttackHit(PlayerAttack attack, int comboIndex, bool isAir)
     {
-        bool isCritical = RollCritical();
-        float damage = GetDamage(attack);
+        PlayerAttackHitContext context = new PlayerAttackHitContext(new PlayerAttackStep(comboIndex, isAir));
+        AttackHitPreparing?.Invoke(ref context);
+
+        bool isCritical = RollCritical(context.CritChanceBonus);
+        float damage = GetDamage(attack) * Mathf.Max(0f, 1f + context.DamagePercentBonus / 100f);
 
         if (isCritical)
         {
@@ -752,14 +809,14 @@ public class Player : Character
         }
     }
 
-    // 치명타 확률 스탯(%)으로 이번 타격이 치명타인지 정한다.
-    private bool RollCritical()
+    // 치명타 확률 스탯(%)에 이번 타격만의 보정(critChanceBonus, %p)을 더한 확률로 이번 타격이 치명타인지 정한다.
+    private bool RollCritical(float critChanceBonus)
     {
-        float critChance = _runtimeStats.CritChance;
+        float critChance = _runtimeStats.CritChance + critChanceBonus;
         return critChance > 0f && (critChance >= 100f || Random.value * 100f < critChance);
     }
 
-    // 일반 공격의 판정을 내는 동안 이 플레이어가 입힌 피해를 모은다. (피해 흡수량 계산용) 최소 체력·남은 체력에 걸려 깎이지 않은 피해는 포함되지 않는다.
+    // 일반 공격의 판정을 내는 동안 이 플레이어가 입힌 피해를 모은다. (피해 흡수량 계산용) 최소 체력·남은 체력에 걸려 깎이지 않은 피해는 포함되지 않고, 적의 실드가 받아 낸 피해는 포함된다. (GDD 6.7)
     private void OnDamageTaken(DamageTakenEvent damageEvent)
     {
         if (_isDealingAttackHit && damageEvent.Instigator == gameObject)

@@ -1,5 +1,5 @@
 // 액티브 룬 결석을 주워 액티브 룬을 얻었을 때 EventBus로 발행하는 이벤트. BattleResultManager가 발행한다. (창은 뜨지 않는다, GDD 6.6)
-// 구독자: 아직 없음. 룬 시스템(장착·보관)을 만들 때 이 이벤트를 받아 얻은 룬을 저장한다.
+// 발행하기 전에 BattleResultManager가 룬을 플레이어 정보의 소지 룬에 넣어 둔다. 구독자: 아직 없음. (얻었다는 알림 표시 등을 만들 때 받는다)
 // 발행마다 생성되므로 GC 할당이 없도록 struct로 정의한다.
 public struct ActiveRuneAcquiredEvent
 {

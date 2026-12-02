@@ -14,7 +14,9 @@ using UnityEngine;
 // - 회복 아이템 장착(GDD 3.4): 물약·음식을 장착해야 체력 회복을 쓸 수 있다. 장착 시스템이 없어 지금은 장착 여부만 둔다.
 // - 룬 장착(GDD 5.3): 장착한 액티브 룬 하나와 패시브 룬 목록. 처음에는 아무것도 장착하지 않았다.
 //   Player가 Init할 때 이 정보로 전투 중의 룬(PlayerRunes)을 만들므로, 전투 도중 바꿔도 그 전투에는 적용되지 않는다.
-//   결석으로 얻은 룬을 여기에 넣는 흐름과 보관(장착하지 않은 룬)은 기획 미정(GDD 9장)이라 없다. 지금은 BattleSceneInitialManager의 테스트용 설정으로만 장착한다.
+//   장착은 아웃게임의 룬 창(RuneInventoryWindow)에서 하고, 전투 씬의 BattleSceneInitialManager 테스트용 설정으로도 넣을 수 있다.
+// - 소지 룬(임시 규칙, GDD 9장 미정): 결석으로 얻거나 상점에서 산 룬. 같은 룬은 하나만 가지며 한도는 없다. 장착한 룬도 소지 룬에 들어 있다.
+// - 골드(임시 재화, GDD 9장 미정): 상점에서 값을 치르는 재화. 얻는 방법이 아직 없어 OutGameSceneInitialManager의 테스트용 시작 금액으로만 생긴다.
 [Serializable]
 public class PlayerProfile
 {
@@ -30,12 +32,23 @@ public class PlayerProfile
     [Tooltip("장착한 패시브 룬입니다. 전투를 시작할 때 모두 발동합니다. 장착 한도는 PlayerStatsSO의 Passive Rune Limit입니다.")]
     [SerializeField] private List<PassiveRuneDataSO> _equippedPassiveRunes = new List<PassiveRuneDataSO>();
 
+    [Tooltip("가지고 있는 룬입니다. 결석으로 얻거나 상점에서 산 룬이 들어가며, 장착한 룬도 여기에 들어 있습니다. 같은 룬은 하나만 가집니다.")]
+    [SerializeField] private List<RuneDataSO> _ownedRunes = new List<RuneDataSO>();
+
+    [Tooltip("가지고 있는 골드입니다. 상점에서 값을 치르는 임시 재화입니다. (단위: 골드)")]
+    [SerializeField, Min(0)] private int _gold;
+
+    // 테스트용 시작 금액을 이미 받았는지 여부. 씬을 옮길 때마다 다시 받지 않게 한다. (GrantStartingGold)
+    private bool _hasGrantedStartingGold;
+
     public static PlayerProfile Current { get; private set; } = new PlayerProfile();
 
     public PlayerAbility UnlockedAbilities => _unlockedAbilities;
     public bool IsHealItemEquipped => _isHealItemEquipped;
     public ActiveRuneDataSO EquippedActiveRune => _equippedActiveRune;
     public IReadOnlyList<PassiveRuneDataSO> EquippedPassiveRunes => _equippedPassiveRunes;
+    public IReadOnlyList<RuneDataSO> OwnedRunes => _ownedRunes;
+    public int Gold => _gold;
 
     // 여러 동작을 한 번에 물으면 모두 가지고 있어야 true다. None을 물으면 false다.
     public bool HasAbility(PlayerAbility ability)
@@ -56,9 +69,11 @@ public class PlayerProfile
     }
 
     // 액티브 룬을 장착한다. 액티브 룬은 하나뿐이라 이미 장착한 룬이 있으면 바뀐다. null을 넘기면 장착을 푼다.
+    // 장착을 풀거나 바꿔도 이전 룬은 소지 룬에 그대로 남는다. 아직 소지 룬에 없는 룬을 장착하면 소지 룬에도 넣는다.
     public void EquipActiveRune(ActiveRuneDataSO rune)
     {
         _equippedActiveRune = rune;
+        AddRune(rune);
     }
 
     // 패시브 룬을 하나 더 장착한다. 이미 limit개를 장착했으면 장착하지 않고 false를 반환한다.
@@ -72,7 +87,90 @@ public class PlayerProfile
         }
 
         _equippedPassiveRunes.Add(rune);
+        AddRune(rune);
         return true;
+    }
+
+    // 장착한 패시브 룬 하나를 푼다. 룬은 소지 룬에 그대로 남는다. 장착하고 있지 않았으면 false를 반환한다.
+    public bool UnequipPassiveRune(PassiveRuneDataSO rune)
+    {
+        return rune != null && _equippedPassiveRunes.Remove(rune);
+    }
+
+    // 룬을 장착하고 있는지 여부. (액티브·패시브 모두)
+    public bool IsEquipped(RuneDataSO rune)
+    {
+        if (rune == null)
+        {
+            return false;
+        }
+
+        if (_equippedActiveRune == rune)
+        {
+            return true;
+        }
+
+        for (int i = 0; i < _equippedPassiveRunes.Count; i++)
+        {
+            if (_equippedPassiveRunes[i] == rune)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // 룬을 가지고 있는지 여부. (장착한 룬 포함)
+    public bool HasRune(RuneDataSO rune)
+    {
+        return rune != null && _ownedRunes.Contains(rune);
+    }
+
+    // 룬을 소지 룬에 넣는다. (결석으로 얻음, 상점에서 삼) 같은 룬은 하나만 가지므로 이미 가졌거나 null이면 넣지 않고 false를 반환한다.
+    // 넣기만 하고 장착하지는 않는다. 장착은 룬 창에서 한다.
+    public bool AddRune(RuneDataSO rune)
+    {
+        if (rune == null || _ownedRunes.Contains(rune))
+        {
+            return false;
+        }
+
+        _ownedRunes.Add(rune);
+        return true;
+    }
+
+    // 골드를 얻는다. 0 이하는 무시한다.
+    public void AddGold(int amount)
+    {
+        if (amount > 0)
+        {
+            _gold += amount;
+        }
+    }
+
+    // 골드를 쓴다. 모자라면 쓰지 않고 false를 반환한다.
+    public bool TrySpendGold(int amount)
+    {
+        if (amount < 0 || _gold < amount)
+        {
+            return false;
+        }
+
+        _gold -= amount;
+        return true;
+    }
+
+    // 테스트용 시작 금액을 한 번만 준다. 한 번의 플레이 안에서 씬을 옮겨 다시 불려도 더 주지 않는다. (골드를 얻는 방법이 생기면 없앤다)
+    public void GrantStartingGold(int amount)
+    {
+        if (_hasGrantedStartingGold)
+        {
+            return;
+        }
+
+        _hasGrantedStartingGold = true;
+        AddGold(amount);
     }
 
     // 장착한 패시브 룬을 모두 푼다.

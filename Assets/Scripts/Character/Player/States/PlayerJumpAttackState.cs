@@ -31,6 +31,7 @@ public class PlayerJumpAttackState : PlayerState
         owner.Animation.AttackHitFrame += _attackHitFrameHandler;
         owner.InputHandler.ConsumeAttackBuffer();
         owner.Animation.Play(CurrentComboHash);
+        owner.NotifyAttackStepStarted(_comboIndex, true);
     }
 
     public override void Exit()
@@ -68,6 +69,7 @@ public class PlayerJumpAttackState : PlayerState
             _comboIndex++;
             owner.InputHandler.ConsumeAttackBuffer();
             owner.Animation.Play(CurrentComboHash);
+            owner.NotifyAttackStepStarted(_comboIndex, true);
             return;
         }
 
@@ -128,6 +130,6 @@ public class PlayerJumpAttackState : PlayerState
         }
 
         // 치명타와 피해 흡수는 Player가 타격마다 처리한다.
-        owner.PerformAttackHit(attack);
+        owner.PerformAttackHit(attack, _comboIndex, true);
     }
 }

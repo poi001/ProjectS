@@ -3,7 +3,7 @@ using UnityEngine;
 
 // 스탯 보정 패시브 룬의 정의 데이터. 장착하고 있는 동안 플레이어 스탯에 % 보정을 건다. (GDD 4.2, 4.4)
 // 전투 중 동작은 StatModifierPassiveRune이 맡는다.
-[CreateAssetMenu(fileName = "StatModifierPassiveRune", menuName = "SO/Rune/Passive/Stat Modifier")]
+[CreateAssetMenu(fileName = "Rune_StatModifier", menuName = "SO/Rune/Passive/Stat Modifier")]
 public class StatModifierPassiveRuneSO : PassiveRuneDataSO
 {
     [Header("스탯 보정")]

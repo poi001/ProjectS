@@ -7,6 +7,7 @@ using UnityEngine;
 //  - 패시브 룬: Init하는 순간 모두 발동해 Release할 때까지 적용된다.
 //  - 액티브 룬: 하나만 가진다. 언제 시전할지(스킬 키, 재사용 대기시간, 기력)는 Player가 정하고 ActiveRune.Cast를 부른다.
 // 전투 도중 룬을 바꾸는 기능은 없다. (기획 미정, GDD 9장) 장착 정보를 바꾸면 다음 Init부터 적용된다.
+// 아웃게임의 룬 창에서 장착을 바꾼 경우에는 Player가 RuneEquipmentChangedEvent를 받아 Init을 다시 불러 바로 적용한다.
 public class PlayerRunes
 {
     private readonly List<PassiveRune> _passiveRunes = new List<PassiveRune>();
@@ -55,6 +56,20 @@ public class PlayerRunes
             // 목록에 먼저 넣어, 발동 도중 문제가 생겨도 Release 때 해제되게 한다.
             _passiveRunes.Add(rune);
             rune.Init(owner);
+        }
+    }
+
+    // 가진 룬의 프레임 처리를 돌린다. Player가 Update에서 부른다. (지속 시간이 끝난 효과 걷기, 조건부 효과 갱신 등)
+    public void Tick(float deltaTime)
+    {
+        if (ActiveRune != null)
+        {
+            ActiveRune.Tick(deltaTime);
+        }
+
+        for (int i = 0; i < _passiveRunes.Count; i++)
+        {
+            _passiveRunes[i].Tick(deltaTime);
         }
     }
 

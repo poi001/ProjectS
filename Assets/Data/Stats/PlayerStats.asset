@@ -14,5 +14,13 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   _attackPower: 10
   _attackSpeed: 1
-  _moveSpeed: 7
   _maxHealth: 100
+  _moveSpeed: 7
+  _airJumpCount: 1
+  _cooldownReduction: 0
+  _maxStamina: 100
+  _staminaRegen: 10
+  _critChance: 0
+  _critDamageMultiplier: 2
+  _lifeSteal: 0
+  _passiveRuneLimit: 8

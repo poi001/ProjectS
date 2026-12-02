@@ -1,8 +1,8 @@
-using System.Collections.Generic;
 using UnityEngine;
 
 // 스탯 보정 패시브 룬. 발동해 있는 동안 정의 데이터(StatModifierPassiveRuneSO)의 % 보정을 플레이어 스탯에 건다. (GDD 4.2, 4.4)
-// 보정은 이 룬 자신을 source로 걸고, 해제할 때 한꺼번에 걷는다. (PlayerStats.AddModifier / RemoveModifiers)
+// 보정은 이 룬 자신을 source로 걸고, 해제할 때 한꺼번에 걷는다. (PlayerStats.AddModifiers / RemoveModifiers)
+// 쓰는 룬: 단련(공격력·공격속도·치명타확률), 무거운 칼날
 public class StatModifierPassiveRune : PassiveRune
 {
     private readonly StatModifierPassiveRuneSO _data;
@@ -25,12 +25,7 @@ public class StatModifierPassiveRune : PassiveRune
             return;
         }
 
-        IReadOnlyList<PlayerStatModifier> modifiers = _data.Modifiers;
-
-        for (int i = 0; i < modifiers.Count; i++)
-        {
-            _stats.AddModifier(modifiers[i], this);
-        }
+        _stats.AddModifiers(_data.Modifiers, 1f, this);
     }
 
     protected override void OnDeactivated()

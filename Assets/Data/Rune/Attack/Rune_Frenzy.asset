@@ -1,0 +1,25 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 7ffba44bbcf41b54691f31cabb516df7, type: 3}
+  m_Name: Rune_Frenzy
+  m_EditorClassIdentifier: 
+  _runeName: "\uAD11\uB780"
+  _icon: {fileID: 0}
+  _description: "\uAE30\uBCF8 \uACF5\uACA9 \uC2DC 4\uCD08 \uB3D9\uC548 \uCE58\uBA85\uD0C0\uD655\uB960
+    4% \uC99D\uAC00 (\uCD5C\uB300 4\uD68C \uC911\uCCA9)"
+  _category: 0
+  _trigger: 1
+  _duration: 4
+  _maxStacks: 4
+  _modifiers:
+  - _statType: 6
+    _percent: 4

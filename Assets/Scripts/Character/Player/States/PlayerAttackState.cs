@@ -25,7 +25,8 @@ public class PlayerAttackState : PlayerState
 
     public override void Enter()
     {
-        _comboIndex = 0;
+        // 평소에는 1타부터 시작한다. 패시브 룬 등이 시작 단계를 바꿀 수 있다. (Player.GetGroundComboStartIndex)
+        _comboIndex = owner.GetGroundComboStartIndex();
         _isEnding = false;
         owner.Animation.AttackHitFrame += _attackHitFrameHandler;
         owner.InputHandler.ConsumeAttackBuffer();
@@ -33,6 +34,7 @@ public class PlayerAttackState : PlayerState
         owner.Animation.Play(CurrentComboHash);
         // 시네마틱이 공격 간격을 정해 두었다면(Mushroom 반응속도 기믹) 다음 공격을 시작할 수 있는 시각을 정한다.
         owner.NotifyAttackStarted();
+        owner.NotifyAttackStepStarted(_comboIndex, false);
     }
 
     public override void Exit()
@@ -68,6 +70,7 @@ public class PlayerAttackState : PlayerState
             _comboIndex++;
             owner.InputHandler.ConsumeAttackBuffer();
             owner.Animation.Play(CurrentComboHash);
+            owner.NotifyAttackStepStarted(_comboIndex, false);
             return;
         }
 
@@ -120,6 +123,6 @@ public class PlayerAttackState : PlayerState
         }
 
         // 치명타와 피해 흡수는 Player가 타격마다 처리한다.
-        owner.PerformAttackHit(attack);
+        owner.PerformAttackHit(attack, _comboIndex, false);
     }
 }

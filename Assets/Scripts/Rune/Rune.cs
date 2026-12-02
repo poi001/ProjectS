@@ -10,7 +10,9 @@ using UnityEngine;
 //    그 전에는 스탯이 아직 없거나, 스탯이 바뀌어도 Player가 받지 못해(Changed 구독 전) 최대 체력·이동속도 같은 보정이 반영되지 않는다.
 //  - Release는 룬을 뗄 때, 그리고 주인이 Release되기 전에 반드시 부른다. Init에서 한 일(이벤트 구독, 스탯 보정 등)을 여기서 되돌린다.
 //  - 주인이 다시 Init하면 스탯이 새로 만들어지므로 룬도 Release한 뒤 다시 Init한다. (룬을 Init한 채로 주인만 다시 Init하면 효과가 사라진다)
-//  - 기다림이 필요한 효과(몇 초 동안 강화 등)는 UniTask를 주인의 destroyCancellationToken과 연결하고 OnRelease에서 취소한다. (Coding_Rules "비동기")
+//  - 시작부터 끝까지 프레임마다 Tick이 불린다. (PlayerRunes가 Player.Update에서 부른다) 시간이 지나면 끝나는 효과(몇 초 동안 강화 등)나
+//    조건에 따라 켜지고 꺼지는 효과(공중에 있는 동안 등)는 OnTick에서 게임 시간(Time.time)과 주인의 상태를 확인해 처리한다.
+//  - 주인에게 일어난 일(기력 소모, 스킬 시전, 기본 공격 등)은 주인의 알림(Player.StaminaConsumed 등)을 구독해 받고, 끝낼 때 구독을 푼다.
 public abstract class Rune
 {
     private bool _isInitialized;
@@ -66,8 +68,25 @@ public abstract class Rune
         }
     }
 
+    // 프레임마다 룬을 가진 쪽이 부른다. 시작하지 않은 룬은 아무것도 하지 않는다.
+    // deltaTime: 지난 게임 시간 (단위: 초, 일시정지 중에는 0)
+    public void Tick(float deltaTime)
+    {
+        if (!_isInitialized)
+        {
+            return;
+        }
+
+        OnTick(deltaTime);
+    }
+
     // 룬을 시작할 때 할 일. Owner가 들어 있다.
     protected virtual void OnInit()
+    {
+    }
+
+    // 프레임마다 할 일. 매 프레임 불리므로 여기서 GC 할당을 하지 않는다.
+    protected virtual void OnTick(float deltaTime)
     {
     }
 

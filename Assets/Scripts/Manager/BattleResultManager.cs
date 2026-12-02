@@ -6,8 +6,9 @@ using UnityEngine;
 //   보스의 사망 애니메이션이 끝남(CharacterDeathFinishedEvent) → 보스 데이터(EnemyStatsSO)의 결석을 모두 몸 가운데에서 소환해 서로 다른 방향으로 뿜어냄
 //   → 플레이어가 결석을 주움(RewardStoneCollectedEvent) → 종류에 따라 처리
 //     - 리워드 결석: 보스 데이터의 동작 보상(AbilityRewardDataSO)에 적힌 동작을 해금하고 AbilityRewardAcquiredEvent 발행(획득 창이 열림)
-//     - 패시브 룬 결석: RuneSelectionRequestedEvent 발행(룬 선택 창이 열림)
-//     - 액티브 룬 결석: 창 없이 ActiveRuneAcquiredEvent 발행(룬 시스템이 생기면 받는 쪽이 저장한다)
+//     - 패시브 룬 결석: RuneSelectionRequestedEvent 발행(룬 선택 창이 열림) → 고른 룬(RunePickedEvent)을 플레이어 정보의 소지 룬에 넣음
+//     - 액티브 룬 결석: 창 없이 바로 플레이어 정보의 소지 룬에 넣고 ActiveRuneAcquiredEvent 발행
+//   얻은 룬은 소지 룬에 들어가기만 하고 장착되지는 않는다. 장착은 아웃게임의 룬 창에서 한다.
 // 룬 선택 창은 더 이상 보스 처치 뒤에 저절로 열리지 않는다. 패시브 룬 결석을 주워야 열린다.
 // 보스가 먼저 죽었다면 플레이어의 승리이므로(GDD 6.4) 따로 승패를 확인하지 않는다. 플레이어가 진 경우의 흐름은 기획 미정이라 없다.
 public class BattleResultManager : MonoBehaviour
@@ -33,12 +34,14 @@ public class BattleResultManager : MonoBehaviour
     {
         EventBus<CharacterDeathFinishedEvent>.Subscribe(OnCharacterDeathFinished);
         EventBus<RewardStoneCollectedEvent>.Subscribe(OnRewardStoneCollected);
+        EventBus<RunePickedEvent>.Subscribe(OnRunePicked);
     }
 
     private void OnDisable()
     {
         EventBus<CharacterDeathFinishedEvent>.Unsubscribe(OnCharacterDeathFinished);
         EventBus<RewardStoneCollectedEvent>.Unsubscribe(OnRewardStoneCollected);
+        EventBus<RunePickedEvent>.Unsubscribe(OnRunePicked);
     }
 
     private void OnCharacterDeathFinished(CharacterDeathFinishedEvent finishedEvent)
@@ -161,7 +164,13 @@ public class BattleResultManager : MonoBehaviour
         EventBus<AbilityRewardAcquiredEvent>.Publish(new AbilityRewardAcquiredEvent(reward, staminaCost, isStaminaCostPerSecond));
     }
 
-    // 액티브 룬 결석: 창 없이 바로 얻는다. 룬을 저장·장착하는 쪽은 룬 시스템을 만들 때 이 이벤트를 받는다.
+    // 룬 선택 창에서 고른 패시브 룬을 소지 룬에 넣는다. 이미 가진 룬이면 그대로다.
+    private void OnRunePicked(RunePickedEvent pickedEvent)
+    {
+        PlayerProfile.Current.AddRune(pickedEvent.Rune);
+    }
+
+    // 액티브 룬 결석: 창 없이 바로 얻어 소지 룬에 넣는다. 이미 가진 룬이면 그대로다.
     private void GrantActiveRune()
     {
         ActiveRuneDataSO rune = _rewardSource != null ? _rewardSource.RewardActiveRune : null;
@@ -171,6 +180,7 @@ public class BattleResultManager : MonoBehaviour
             Debug.LogWarning("[BattleResultManager] 액티브 룬 결석을 주웠지만 보스 데이터(EnemyStatsSO)의 Reward Active Rune이 비어 있습니다.", this);
         }
 
+        PlayerProfile.Current.AddRune(rune);
         EventBus<ActiveRuneAcquiredEvent>.Publish(new ActiveRuneAcquiredEvent(rune));
     }
 
