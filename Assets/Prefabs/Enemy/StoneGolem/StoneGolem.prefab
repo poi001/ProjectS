@@ -431,27 +431,14 @@ MonoBehaviour:
   _showHitRange: 0
   _stats: {fileID: 11400000, guid: b116db861447eb84b8b3942c872a3a70, type: 2}
   _isBoss: 1
-  _startIdleDuration: 1
+  _startIdleDuration: 2
   _nextPhaseMaxHealths: []
   _phaseRefillDuration: 1.5
-  _patternInterval: 1
-  _moveSpeed: 2
-  _moveDuration: 2
-  _moveStopDistance: 1.2
-  _attack:
-    _hitStartTime: 0.235
-    _hitEndTime: 0.353
-    _damageMultiplier: 1
-    _hitbox:
-      _offset: {x: 0.8, y: -0.45}
-      _size: {x: 0.95, y: 0.95}
-  _skill:
-    _hitStartTime: 0.263
-    _hitEndTime: 0.368
-    _damageMultiplier: 1
-    _hitbox:
-      _offset: {x: 1.38, y: 0.32}
-      _size: {x: 1.7, y: 2.5}
+  _patternInterval: 2
+  _moveSpeed: 5
+  _moveMaxDuration: 10
+  _healMaxChance: 0.25
+  _healMaxChanceHealthRatio: 0.25
   _healRatio: 0.2
   _healTime: 0.76
   _stunDuration: 3
