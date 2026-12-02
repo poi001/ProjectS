@@ -4,6 +4,7 @@ using UnityEngine;
 // 떨어지는 동안 플레이어가 몸에 닿으면 피해를 입는다. (Knight 슬라이딩과 같은 몸 충돌 판정)
 // 바닥에 닿은 순간에는 발밑에 착지 효과와 함께 퍼지는 착지 충격 판정이 나간다. (Mossback.StartLandingImpact)
 // 몸통과 착지 충격은 같은 판정 기록을 쓰므로 한 번의 스매시에서 한 번만 맞는다.
+// 떨어지다가 바닥에 남은 특수 투하물에 닿으면 그 투하물이 사라지고 스턴에 걸린다. 이때는 착지 충격이 나오지 않는다. (Mossback.TryStunByRemainingDrop)
 // 바닥에 닿지 않는 예외 상황에는 SmashMaxDuration이 지나면 그 자리에서 대기 높이로 돌아간다. (착지 충격 없음)
 // 애니메이션: Smash(Enemy3-AttackSmashLoop 시트, 반복, 컨트롤러 상태 Speed 3)
 public class MossbackSmashState : MossbackState
@@ -34,6 +35,12 @@ public class MossbackSmashState : MossbackState
 
     public override void PhysicsUpdate()
     {
+        // 바닥에 남은 특수 투하물에 닿았으면 스턴에 걸린다. 스매시는 여기서 끊기고(Exit) 몸 판정과 착지 충격은 더 나오지 않는다.
+        if (mossback.TryStunByRemainingDrop(_facing))
+        {
+            return;
+        }
+
         // 지금 자리의 몸 판정을 먼저 낸다. 바닥에 닿은 자리에서도 마지막으로 판정한다.
         mossback.HitChecker.Hit(mossback.SmashBodyHitbox, mossback.SmashDamage, _facing);
 

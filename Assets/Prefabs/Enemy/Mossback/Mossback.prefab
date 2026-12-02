@@ -248,6 +248,7 @@ GameObject:
   - component: {fileID: 6130809670750718268}
   - component: {fileID: 8835368387318907419}
   - component: {fileID: 1102452800389204608}
+  - component: {fileID: 7707937365713236181}
   m_Layer: 11
   m_Name: Mossback
   m_TagString: Untagged
@@ -411,6 +412,11 @@ MonoBehaviour:
   _flyMinDuration: 5
   _flyWallMargin: 2
   _smashChance: 0.5
+  _dropPrefab: {fileID: 1306891334724246465, guid: 59c4517532e2e0d4982a3251649b3d4c, type: 3}
+  _dropCount: 4
+  _dropInterval: 1
+  _dropSpeed: 9
+  _dropDamageMultiplier: 1
   _smashTriggerRangeX: 0.5
   _smashFallSpeed: 60
   _smashMaxDuration: 2
@@ -434,6 +440,19 @@ MonoBehaviour:
   _shotProjectileLifetime: 10
   _shotDamageMultiplier: 1
   _shotMuzzleOffset: {x: 0.6, y: 0}
+  _gaugeFillDuration: 25
+  _gaugeDrainDuration: 15
+  _barrageProjectilePrefab: {fileID: 4232151751804263383, guid: b34cb5f9e88b2c24fbfab598fd8ac0d2, type: 3}
+  _barrageMoveSpeed: 8
+  _barrageStreamCount: 6
+  _barrageStreamAngle: 22
+  _barrageFireInterval: 0.3
+  _barrageSweepAngle: 11
+  _barrageSweepPeriod: 3
+  _barrageProjectileSpeed: 7
+  _barrageDamageMultiplier: 1
+  _barrageMuzzleOffset: {x: 0, y: 0}
+  _barrageIdleDuration: 2
   _stunDuration: 3
   _stunRecoverIdleDuration: 2
   _stunVfxPrefab: {fileID: 9119672947437463740, guid: 247fb4a106e55704491dc4489258456f, type: 3}
@@ -465,6 +484,19 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: 
   _anchor: {fileID: 5225328933950708256}
+--- !u!114 &7707937365713236181
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 5035942479257540204}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: a32481b313115cc4fad671b4adf529e7, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: 
+  _maxValue: 100
 --- !u!1 &6200048414298414809
 GameObject:
   m_ObjectHideFlags: 0

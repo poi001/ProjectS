@@ -6,14 +6,19 @@ using UnityEngine;
 // 흐름: Idle → Fly(대기 높이에서 좌우로 왔다 갔다) → 스매시 또는 샷 → Fly → ...
 //  - Idle은 전투 시작과 스턴이 풀린 뒤에만 거친다. 스매시·샷이 끝나면 Idle 없이 바로 플라이로 돌아간다.
 //  - 플라이: 최소 시간(Fly Min Duration)이 지나면 스매시와 샷 중 하나를 무작위로 고르고, 그 조건이 될 때까지 계속 왕복한다.
+//    들어오자마자부터 일정 간격으로 몸 밑에 투하물을 정해진 수만큼 떨어뜨린다. 그중 하나는 바닥에 남는 특수 투하물이다. (MossbackDrop)
 //  - 스매시: 플레이어가 수직 아래쯤에 오면 SmashStart(전조) → Smash(바닥까지 수직 낙하) → SmashEnd(일어남) → Rise(대기 높이로 복귀) → Fly.
 //    떨어지는 동안 몸에 닿거나, 바닥에 닿은 순간 퍼지는 착지 충격(pixelFX heavy-landing) 범위에 닿은 플레이어가 피해를 입는다. (합쳐서 한 번만)
 //  - 샷: 무작위로 고른 쪽(왼쪽/오른쪽) 왕복 끝에 닿으면 그 자리에 멈춰, 플레이어 쪽으로 부채꼴 발사체를 여러 번 쏜다. (MossbackShotState, MossbackProjectile)
 //    발사체는 벽·땅·천장에 닿으면 벽돌깨기의 공처럼 튕긴다.
-//  - 스턴: 상태와 애니메이션만 있고 조건이 정해지지 않아 패턴에 연결하지 않았다. 컴포넌트 컨텍스트 메뉴 "Stun (플레이 중)"으로 확인한다.
+//  - 스턴: 스매시로 떨어지다가 바닥에 남은 특수 투하물에 닿으면 걸린다. 그 투하물은 사라지고, 그 스매시의 착지 충격은 나오지 않는다. (TryStunByRemainingDrop)
 //    공중에서 스턴에 걸리면 중력으로 바닥에 떨어진 뒤 정해진 시간 동안 멈춰 있다가 대기 높이로 돌아가 Idle로 쉰다. (BloodWing과 같은 방식)
+//    컴포넌트 컨텍스트 메뉴 "Stun (플레이 중)"으로도 확인할 수 있다.
+//  - 패턴 게이지와 탄막 기믹: 게이지는 시간에 따라 일정하게 차고(Gauge Fill Duration), 꽉 찬 채로 Idle이나 플라이에 있으면 탄막 기믹에 들어간다.
+//    화면 가로 가운데로 이동해, 게이지가 0%까지 줄어드는 동안(Gauge Drain Duration) 아래쪽 부채꼴로 여러 갈래의 발사체를 쏟아낸다. 끝나면 Idle로 쉰다. (MossbackBarrageState)
 //  - 대기 높이·왕복 범위는 전투 시작 때 메인 카메라가 비추는 화면과 벽(Wall 레이어)을 기준으로 한 번 계산한다. (카메라는 고정이다)
-// 아직 구현하지 않은 것: 2페이즈, 스턴 조건.
+// 아직 구현하지 않은 것: 2페이즈.
+[RequireComponent(typeof(PatternGauge))]
 public class Mossback : Enemy
 {
     private const string WallLayerName = "Wall";
@@ -23,6 +28,12 @@ public class Mossback : Enemy
     private const float MinAimSqrDistance = 0.0001f;
     // 전투 시작 때 미리 만들어 두는 발사체 수. (한 번의 샷에 6개, 사라지기 전에 다음 샷이 나올 수 있어 두 번 분량)
     private const int ProjectilePrewarmCount = 12;
+    // 전투 시작 때 미리 만들어 두는 투하물 수. (플라이 한 번에 떨어지는 4개 + 바닥에 남아 있는 것 + 여유)
+    private const int DropPrewarmCount = 6;
+    // 전투 시작 때 미리 만들어 두는 탄막 발사체 수. (한 번에 6개씩 0.3초마다, 땅에 닿기까지 길게는 1.5초쯤이라 동시에 30개 남짓)
+    private const int BarrageProjectilePrewarmCount = 36;
+    // 탄막 발사체가 벽·땅에 닿지 못하는 예외 상황에서 사라지기까지의 시간 (단위: 초)
+    private const float BarrageProjectileLifetime = 5f;
 
     [Header("공중 대기")]
     [Tooltip("화면 위쪽 가장자리에서 대기 높이(보스 중심)까지의 세로 거리입니다. 클수록 아래로 내려옵니다. BloodWing의 대기 위치(Perch Margin Y)와 같은 값으로 두면 같은 높이에 뜹니다. 기획이 정해지기 전의 임시값입니다. (단위: 월드 거리)")]
@@ -37,6 +48,18 @@ public class Mossback : Enemy
     [SerializeField, Min(0f)] private float _flyWallMargin = 2f;
     [Tooltip("플라이의 최소 시간이 지났을 때 다음 패턴으로 스매시를 고를 확률입니다. 0이면 항상 샷, 1이면 항상 스매시이고, 스매시를 고르지 않은 나머지는 샷입니다. (0~1)")]
     [SerializeField, Range(0f, 1f)] private float _smashChance = 0.5f;
+
+    [Header("플라이 투하")]
+    [Tooltip("플라이 중에 몸 밑으로 떨어뜨리는 투하물 프리팹입니다. MossbackDrop과 Manual 반환 PooledObject를 가진 프리팹을 씁니다. (Assets/Prefabs/FX/Mossback/MossbackDrop)\n비워 두면 아무것도 떨어뜨리지 않습니다.")]
+    [SerializeField] private MossbackDrop _dropPrefab;
+    [Tooltip("플라이 한 번에 떨어뜨리는 투하물 수입니다. 그중 무작위 하나가 바닥에 남는 특수 투하물입니다. 0이면 떨어뜨리지 않습니다.")]
+    [SerializeField, Min(0)] private int _dropCount = 4;
+    [Tooltip("투하물을 떨어뜨리는 간격입니다. 첫 투하물은 플라이에 들어오자마자 떨어뜨리고, 그 뒤로 이 간격마다 하나씩 떨어뜨립니다. (단위: 초)")]
+    [SerializeField, Min(0.01f)] private float _dropInterval = 1f;
+    [Tooltip("투하물이 수직으로 떨어지는 속도입니다. 처음부터 끝까지 같은 속도입니다. 샷 발사체(Shot Projectile Speed)와 같은 값으로 맞춰 두었습니다. (단위: 월드 거리/초)")]
+    [SerializeField, Min(0.1f)] private float _dropSpeed = 9f;
+    [Tooltip("떨어지는 투하물에 맞은 플레이어가 입는 피해의 공격력 배율입니다. 피해량 = 스탯의 공격력 x 이 값. 기획이 정해지기 전의 임시값입니다.")]
+    [SerializeField, Min(0f)] private float _dropDamageMultiplier = 1f;
 
     [Header("스매시")]
     [Tooltip("스매시를 고른 뒤, 플레이어와의 가로 거리가 이 값 이하가 되면 '수직 아래쯤에 왔다'고 보고 스매시를 시작합니다. 플레이어가 왕복 범위 바깥(벽 쪽)에 있으면 그쪽 왕복 끝을 기준으로 봅니다. (단위: 월드 거리)")]
@@ -73,7 +96,7 @@ public class Mossback : Enemy
     [SerializeField] private MossbackProjectile _projectilePrefab;
     [Tooltip("한 번의 샷에서 부채꼴 발사를 몇 번 하는지입니다.")]
     [SerializeField, Min(1)] private int _shotVolleyCount = 2;
-    [Tooltip("부채꼴 발사 사이의 간격입니다. 마지막 발사 뒤 끝 모션으로 넘어가기 전에도 이만큼 기다립니다. 기획이 정해지기 전의 임시값입니다. (단위: 초)")]
+    [Tooltip("부채꼴 발사 사이의 간격입니다. 마지막 발사 뒤에도 이만큼 기다린 다음 바로 플라이로 넘어갑니다. 기획이 정해지기 전의 임시값입니다. (단위: 초)")]
     [SerializeField, Min(0f)] private float _shotVolleyInterval = 0.5f;
     [Tooltip("부채꼴 발사 한 번에 쏘는 발사체 수입니다. 가운데 발사체가 플레이어를 향합니다. (짝수면 플레이어 방향이 두 발사체 사이가 됩니다)")]
     [SerializeField, Min(1)] private int _shotProjectileCount = 3;
@@ -88,8 +111,38 @@ public class Mossback : Enemy
     [Tooltip("발사체가 나오는 위치입니다. 루트 위치 기준이며 오른쪽을 볼 때 기준입니다. (왼쪽을 보면 x가 반대가 됩니다) 기획이 정해지기 전의 임시값입니다. (단위: 월드 거리)")]
     [SerializeField] private Vector2 _shotMuzzleOffset = new Vector2(0.6f, 0f);
 
+    [Header("패턴 게이지")]
+    [Tooltip("패턴 게이지가 0%에서 100%까지 저절로 차는 데 걸리는 시간입니다. 탄막 기믹 동안, 죽었거나 플레이어가 죽어 있는 동안에는 차지 않습니다. (단위: 초)")]
+    [SerializeField, Min(0.1f)] private float _gaugeFillDuration = 25f;
+    [Tooltip("탄막 기믹에서 탄막을 쏟아내는 동안 패턴 게이지가 100%에서 0%까지 줄어드는 데 걸리는 시간입니다. 이 시간이 곧 탄막이 이어지는 시간입니다. (단위: 초)")]
+    [SerializeField, Min(0.1f)] private float _gaugeDrainDuration = 15f;
+
+    [Header("탄막 기믹")]
+    [Tooltip("탄막 기믹으로 쏘는 발사체 프리팹입니다. MossbackProjectile과 Manual 반환 PooledObject를 가진 프리팹을 씁니다. (Assets/Prefabs/FX/Mossback/MossbackBarrageProjectile)\n비워 두면 기믹 동작만 하고 아무것도 쏘지 않습니다.")]
+    [SerializeField] private MossbackProjectile _barrageProjectilePrefab;
+    [Tooltip("기믹이 시작될 때 화면 가로 가운데까지 이동하는 속도입니다. 대기 높이를 유지한 채 일정한 속도로 움직입니다. (단위: 월드 거리/초)")]
+    [SerializeField, Min(0.1f)] private float _barrageMoveSpeed = 8f;
+    [Tooltip("한 번에 쏘는 부채꼴의 갈래 수입니다. 똑바로 아래를 가운데로 좌우 대칭으로 퍼집니다.")]
+    [SerializeField, Min(1)] private int _barrageStreamCount = 6;
+    [Tooltip("부채꼴에서 이웃한 갈래 사이의 각도입니다. 6갈래에 22면 전체 110도로 퍼져 양쪽 벽 아래까지 닿습니다. (단위: 도)")]
+    [SerializeField, Range(0f, 60f)] private float _barrageStreamAngle = 22f;
+    [Tooltip("부채꼴을 쏘는 간격입니다. 짧을수록 한 갈래의 발사체가 촘촘해집니다. (단위: 초)")]
+    [SerializeField, Min(0.05f)] private float _barrageFireInterval = 0.3f;
+    [Tooltip("부채꼴 전체가 좌우로 흔들리는 최대 각도입니다. 갈래 사이 각도의 절반이면 흔들리는 동안 바닥 전체를 빈틈없이 훑습니다. 0이면 흔들리지 않아 같은 자리로만 쏩니다. (단위: 도)")]
+    [SerializeField, Range(0f, 45f)] private float _barrageSweepAngle = 11f;
+    [Tooltip("부채꼴이 한쪽 끝에서 반대쪽 끝까지 갔다가 돌아오는 데 걸리는 시간입니다. 짧을수록 안전한 틈이 빨리 움직입니다. (단위: 초)")]
+    [SerializeField, Min(0.1f)] private float _barrageSweepPeriod = 3f;
+    [Tooltip("탄막 발사체가 날아가는 속도입니다. 벽·땅에 닿으면 튕기지 않고 사라집니다. (단위: 월드 거리/초)")]
+    [SerializeField, Min(0.1f)] private float _barrageProjectileSpeed = 7f;
+    [Tooltip("탄막 발사체에 맞은 플레이어가 입는 피해의 공격력 배율입니다. 피해량 = 스탯의 공격력 x 이 값.")]
+    [SerializeField, Min(0f)] private float _barrageDamageMultiplier = 1f;
+    [Tooltip("탄막 발사체가 나오는 위치입니다. 루트 위치 기준이며 오른쪽을 볼 때 기준입니다. (왼쪽을 보면 x가 반대가 됩니다) (단위: 월드 거리)")]
+    [SerializeField] private Vector2 _barrageMuzzleOffset = Vector2.zero;
+    [Tooltip("탄막 기믹이 끝난 뒤 Idle로 쉬는 시간입니다. 이 시간이 지나면 플라이로 넘어갑니다. (단위: 초)")]
+    [SerializeField, Min(0f)] private float _barrageIdleDuration = 2f;
+
     [Header("스턴")]
-    [Tooltip("스턴에 걸렸을 때 멈춰 있는 시간입니다. 공중에서 걸리면 바닥에 닿은 순간부터 셉니다. 끝나면 대기 높이로 돌아갑니다. 스턴 조건은 아직 정해지지 않아 패턴에 연결되어 있지 않습니다. (단위: 초)")]
+    [Tooltip("스턴에 걸렸을 때 멈춰 있는 시간입니다. 공중에서 걸리면 바닥에 닿은 순간부터 셉니다. 끝나면 대기 높이로 돌아갑니다. 스매시로 떨어지다가 바닥에 남은 특수 투하물에 닿으면 스턴에 걸립니다. (단위: 초)")]
     [SerializeField, Min(0f)] private float _stunDuration = 3f;
     [Tooltip("스턴이 풀려 대기 높이로 돌아온 뒤 Idle로 쉬는 시간입니다. 이 시간이 지나면 플라이로 넘어갑니다. 전투 시작 때의 Idle 시간은 '시작' 항목의 Start Idle Duration에서 따로 정합니다. (단위: 초)")]
     [SerializeField, Min(0f)] private float _stunRecoverIdleDuration = 2f;
@@ -98,6 +151,10 @@ public class Mossback : Enemy
 
     // 지금까지 쏜 발사체 중 아직 날아다니는 것들. Mossback이 죽거나 Release될 때 한꺼번에 없애려고 기록한다.
     private readonly List<MossbackProjectile> _projectiles = new List<MossbackProjectile>();
+    // 지금까지 떨어뜨린 투하물 중 아직 떨어지는 중이거나 바닥에 남아 있는 것들. 발사체와 같은 이유로 기록한다.
+    private readonly List<MossbackDrop> _drops = new List<MossbackDrop>();
+    // 바닥에 남아 있는 특수 투하물. 하나만 남는다. 없으면 null이다.
+    private MossbackDrop _remainingDrop;
 
     // 전투 시작 때 계산해 두는 값들. (월드 좌표)
     private float _hoverY;
@@ -118,6 +175,7 @@ public class Mossback : Enemy
     public MossbackSmashEndState SmashEndState { get; private set; }
     public MossbackRiseState RiseState { get; private set; }
     public MossbackShotState ShotState { get; private set; }
+    public MossbackBarrageState BarrageState { get; private set; }
     public MossbackStunState StunState { get; private set; }
 
     public float HoverY => _hoverY;
@@ -127,6 +185,8 @@ public class Mossback : Enemy
     public float FlySpeed => _flySpeed;
     public float FlyMinDuration => _flyMinDuration;
     public float SmashChance => _smashChance;
+    public int DropCount => _dropCount;
+    public float DropInterval => _dropInterval;
     public float SmashFallSpeed => _smashFallSpeed;
     public float SmashMaxDuration => _smashMaxDuration;
     public float SmashDamage => Stats.AttackPower * _smashDamageMultiplier;
@@ -134,6 +194,9 @@ public class Mossback : Enemy
     public float RiseSpeed => _riseSpeed;
     public int ShotVolleyCount => _shotVolleyCount;
     public float ShotVolleyInterval => _shotVolleyInterval;
+    public float BarrageMoveSpeed => _barrageMoveSpeed;
+    public float BarrageFireInterval => _barrageFireInterval;
+    public float BarrageIdleDuration => _barrageIdleDuration;
     public float StunDuration => _stunDuration;
     public float StunRecoverIdleDuration => _stunRecoverIdleDuration;
     public GameObject StunVfxPrefab => _stunVfxPrefab;
@@ -167,10 +230,23 @@ public class Mossback : Enemy
         }
 
         _isLandingImpactActive = false;
+        _remainingDrop = null;
+        // 꽉 찬 게이지는 "지금 때리면 기절"이 아니라 곧 탄막 기믹이 나온다는 뜻이라 꽉 참 강조(튕김·깜빡임)는 끈다. (BloodWing과 같다)
+        PatternGauge.SetFullEmphasisEnabled(false);
+
+        if (_barrageProjectilePrefab == null)
+        {
+            Debug.LogWarning("Mossback에 탄막 발사체 프리팹(Barrage Projectile Prefab)이 없어 탄막 기믹에서 아무것도 쏘지 않습니다.", this);
+        }
 
         if (_projectilePrefab == null)
         {
             Debug.LogWarning("Mossback에 발사체 프리팹(Projectile Prefab)이 없어 샷에서 아무것도 쏘지 않습니다.", this);
+        }
+
+        if (_dropPrefab == null)
+        {
+            Debug.LogWarning("Mossback에 투하물 프리팹(Drop Prefab)이 없어 플라이 중에 아무것도 떨어뜨리지 않습니다.", this);
         }
 
         if (PoolManager.HasInstance)
@@ -179,6 +255,16 @@ public class Mossback : Enemy
             if (_projectilePrefab != null)
             {
                 PoolManager.Instance.Prewarm(_projectilePrefab.gameObject, ProjectilePrewarmCount);
+            }
+
+            if (_dropPrefab != null)
+            {
+                PoolManager.Instance.Prewarm(_dropPrefab.gameObject, DropPrewarmCount);
+            }
+
+            if (_barrageProjectilePrefab != null)
+            {
+                PoolManager.Instance.Prewarm(_barrageProjectilePrefab.gameObject, BarrageProjectilePrewarmCount);
             }
 
             if (_landingImpactPrefab != null)
@@ -222,6 +308,7 @@ public class Mossback : Enemy
         Vital.Died -= OnMossbackDied;
         _isLandingImpactActive = false;
         ClearProjectiles();
+        ClearDrops();
         base.OnRelease();
     }
 
@@ -234,12 +321,82 @@ public class Mossback : Enemy
         SmashEndState = new MossbackSmashEndState(this, stateMachine);
         RiseState = new MossbackRiseState(this, stateMachine);
         ShotState = new MossbackShotState(this, stateMachine);
+        BarrageState = new MossbackBarrageState(this, stateMachine);
         StunState = new MossbackStunState(this, stateMachine);
     }
 
     protected override void OnUpdate()
     {
         UpdateLandingImpact();
+
+        // 패턴 게이지는 Gauge Fill Duration에 걸쳐 0%에서 100%까지 일정하게 찬다. 탄막 기믹 중이거나 죽었거나 플레이어가 죽어 있으면 차지 않는다.
+        if (Vital.IsDead || IsPhaseTransitioning || IsTargetDead || CurrentState == BarrageState)
+        {
+            return;
+        }
+
+        PatternGauge.Add(PatternGauge.MaxValue / _gaugeFillDuration * Time.deltaTime);
+    }
+
+    // Idle 중 매 프레임 호출된다. 패턴 게이지가 꽉 차 있으면 Idle 시간이 남았어도 탄막 기믹으로 들어간다.
+    public override bool TryInterruptIdle()
+    {
+        return TryStartBarrage();
+    }
+
+    // 패턴 게이지가 꽉 차 있으면 탄막 기믹 상태로 바꾸고 true를 반환한다. Idle(TryInterruptIdle)과 플라이(MossbackFlyState)에서만 호출한다.
+    public bool TryStartBarrage()
+    {
+        if (!PatternGauge.IsFull)
+        {
+            return false;
+        }
+
+        stateMachine.ChangeState(BarrageState);
+        return true;
+    }
+
+    // 탄막을 쏟아내는 동안 패턴 게이지를 deltaTime만큼 줄인다. Gauge Drain Duration에 걸쳐 100%에서 0%까지 일정하게 준다. 0%가 되면 true를 반환한다.
+    public bool DrainGauge(float deltaTime)
+    {
+        PatternGauge.Reduce(PatternGauge.MaxValue / _gaugeDrainDuration * deltaTime);
+        return PatternGauge.CurrentValue <= 0f;
+    }
+
+    // 탄막을 쏘기 시작한 뒤 elapsedTime(초)이 지났을 때 부채꼴 전체가 기울어 있는 각도(도). 좌우로 Barrage Sweep Angle까지 부드럽게 오간다.
+    // 0에서 시작하므로 첫 발사는 똑바로 아래를 가운데로 대칭이다.
+    public float GetBarrageSweepAngle(float elapsedTime)
+    {
+        return Mathf.Sin(elapsedTime / _barrageSweepPeriod * Mathf.PI * 2f) * _barrageSweepAngle;
+    }
+
+    // 아래쪽 부채꼴로 탄막을 한 번 쏜다. MossbackBarrageState가 Barrage Fire Interval마다 호출한다.
+    // 똑바로 아래를 가운데로 Barrage Stream Count갈래가 Barrage Stream Angle 간격으로 퍼지고, 부채꼴 전체가 sweepAngle(도)만큼 기운다. (양수면 오른쪽)
+    // 발사체는 튕기지 않고 벽·땅에 닿으면 사라진다.
+    public void FireBarrageVolley(float sweepAngle)
+    {
+        if (_barrageProjectilePrefab == null || !PoolManager.HasInstance)
+        {
+            return;
+        }
+
+        RemoveFinishedProjectiles();
+
+        float facing = Animation.FacingDirection;
+        Vector2 muzzle = (Vector2)transform.position + new Vector2(_barrageMuzzleOffset.x * facing, _barrageMuzzleOffset.y);
+        float damage = Stats.AttackPower * _barrageDamageMultiplier;
+
+        for (int i = 0; i < _barrageStreamCount; i++)
+        {
+            // 똑바로 아래에서 잰 각도. 양수면 오른쪽으로 기운다.
+            float angle = ((i - (_barrageStreamCount - 1) * 0.5f) * _barrageStreamAngle + sweepAngle) * Mathf.Deg2Rad;
+            Vector2 direction = new Vector2(Mathf.Sin(angle), -Mathf.Cos(angle));
+
+            if (!TryLaunchProjectile(_barrageProjectilePrefab, muzzle, direction, _barrageProjectileSpeed, BarrageProjectileLifetime, damage, false))
+            {
+                return;
+            }
+        }
     }
 
     // Idle 시간이 끝났을 때 호출된다. (플레이어가 죽어 있는 동안에는 호출되지 않는다)
@@ -269,6 +426,83 @@ public class Mossback : Enemy
         {
             PoolManager.Instance.Spawn(_landingImpactPrefab, _landingImpactOrigin, Quaternion.identity);
         }
+    }
+
+    // 몸 밑(몸 콜라이더 아래쪽 끝의 가운데)에서 투하물 하나를 떨어뜨린다. MossbackFlyState가 떨어뜨릴 때마다 호출한다.
+    // remainsOnGround면 바닥에 남는 특수 투하물이다.
+    public void DropObject(bool remainsOnGround)
+    {
+        if (_dropPrefab == null || !PoolManager.HasInstance)
+        {
+            return;
+        }
+
+        RemoveFinishedDrops();
+
+        Bounds bodyBounds = BodyCollider.bounds;
+        Vector2 start = new Vector2(bodyBounds.center.x, bodyBounds.min.y);
+
+        GameObject instance = PoolManager.Instance.Spawn(_dropPrefab.gameObject, start, Quaternion.identity);
+        MossbackDrop drop = instance.GetComponent<MossbackDrop>();
+
+        if (drop == null)
+        {
+            Debug.LogError("투하물 프리팹에 MossbackDrop이 없습니다.", this);
+            PoolManager.Instance.Despawn(instance);
+            return;
+        }
+
+        drop.Fall(this, start, _dropSpeed, Stats.AttackPower * _dropDamageMultiplier, remainsOnGround);
+        _drops.Add(drop);
+    }
+
+    // 특수 투하물이 바닥에 닿아 남는 순간 MossbackDrop이 호출한다. 바닥에는 하나만 남으므로 이전에 남아 있던 것은 없앤다.
+    public void NotifyDropLanded(MossbackDrop drop)
+    {
+        if (_remainingDrop != null && _remainingDrop != drop)
+        {
+            _remainingDrop.Finish();
+        }
+
+        _remainingDrop = drop;
+    }
+
+    // 스매시로 떨어지는 동안 MossbackSmashState가 물리 프레임마다 호출한다. 바닥에 남은 특수 투하물에 몸이 닿았으면 그 투하물을 없애고 스턴에 걸린다.
+    // 스턴에 걸렸으면 true를 반환한다. (이때 스매시는 끊기고 착지 충격은 나오지 않는다)
+    // 닿았는지는 스매시 몸 충돌 판정의 폭으로, 몸 콜라이더의 발밑에서 이번 물리 프레임에 더 떨어질 거리까지 내려 본다.
+    // (빠르게 떨어지므로 닿기 직전의 공중에서 스턴에 걸리고, 스턴 상태에서 바닥까지 마저 떨어진다)
+    public bool TryStunByRemainingDrop(float facingDirection)
+    {
+        if (_remainingDrop == null || !_remainingDrop.IsLanded)
+        {
+            return false;
+        }
+
+        Vector2 hitboxCenter = _smashBodyHitbox.GetCenter(transform.position, facingDirection);
+        Vector2 hitboxHalfSize = _smashBodyHitbox.Size * 0.5f;
+        float bottom = BodyCollider.bounds.min.y - _smashFallSpeed * Time.fixedDeltaTime;
+        float top = hitboxCenter.y + hitboxHalfSize.y;
+
+        // 범위(사각형)에서 투하물 중심과 가장 가까운 점까지의 거리가 투하물 반지름 이하면 닿은 것이다.
+        Vector2 dropPosition = _remainingDrop.transform.position;
+        Vector2 closestPoint = new Vector2(
+            Mathf.Clamp(dropPosition.x, hitboxCenter.x - hitboxHalfSize.x, hitboxCenter.x + hitboxHalfSize.x),
+            Mathf.Clamp(dropPosition.y, Mathf.Min(bottom, top), top));
+        float radius = _remainingDrop.Radius;
+
+        if ((dropPosition - closestPoint).sqrMagnitude > radius * radius)
+        {
+            return false;
+        }
+
+        if (!ChangeToStun())
+        {
+            return false;
+        }
+
+        _remainingDrop.Finish();
+        _remainingDrop = null;
+        return true;
     }
 
     // 플레이어 쪽으로 부채꼴 발사를 한 번 한다. MossbackShotState가 발사할 때마다 호출한다.
@@ -305,19 +539,29 @@ public class Mossback : Enemy
             float angle = (aimAngle + (i - (_shotProjectileCount - 1) * 0.5f) * _shotSpreadAngle) * Mathf.Deg2Rad;
             Vector2 direction = new Vector2(Mathf.Cos(angle), Mathf.Sin(angle));
 
-            GameObject instance = PoolManager.Instance.Spawn(_projectilePrefab.gameObject, muzzle, Quaternion.identity);
-            MossbackProjectile projectile = instance.GetComponent<MossbackProjectile>();
-
-            if (projectile == null)
+            if (!TryLaunchProjectile(_projectilePrefab, muzzle, direction, _shotProjectileSpeed, _shotProjectileLifetime, damage, true))
             {
-                Debug.LogError("발사체 프리팹에 MossbackProjectile이 없습니다.", this);
-                PoolManager.Instance.Despawn(instance);
                 return;
             }
-
-            projectile.Launch(muzzle, direction, _shotProjectileSpeed, _shotProjectileLifetime, damage, gameObject);
-            _projectiles.Add(projectile);
         }
+    }
+
+    // 발사체 하나를 풀에서 꺼내 쏘고 기록한다. 샷(튕김)과 탄막 기믹(튕기지 않음)이 함께 쓴다. 프리팹 구성이 잘못되어 쏘지 못했으면 false를 반환한다.
+    private bool TryLaunchProjectile(MossbackProjectile prefab, Vector2 start, Vector2 direction, float speed, float lifetime, float damage, bool bounces)
+    {
+        GameObject instance = PoolManager.Instance.Spawn(prefab.gameObject, start, Quaternion.identity);
+        MossbackProjectile projectile = instance.GetComponent<MossbackProjectile>();
+
+        if (projectile == null)
+        {
+            Debug.LogError("발사체 프리팹에 MossbackProjectile이 없습니다.", this);
+            PoolManager.Instance.Despawn(instance);
+            return false;
+        }
+
+        projectile.Launch(start, direction, speed, lifetime, damage, gameObject, bounces);
+        _projectiles.Add(projectile);
+        return true;
     }
 
     // 스턴 상태로 바꾼다. 죽었거나 페이즈 전환 중이면 아무것도 하지 않는다.
@@ -328,7 +572,7 @@ public class Mossback : Enemy
         ChangeToStun();
     }
 
-    // 스턴 조건이 정해지면 그 조건을 확인하는 쪽에서 호출한다. 스턴 상태로 바꿨으면 true를 반환한다.
+    // 스턴 상태로 바꿨으면 true를 반환한다. 스매시가 바닥에 남은 특수 투하물에 닿았을 때 TryStunByRemainingDrop이 호출한다.
     public bool ChangeToStun()
     {
         if (!IsInitialized || Vital.IsDead || IsPhaseTransitioning)
@@ -379,10 +623,38 @@ public class Mossback : Enemy
         HitChecker.Hit(center, new Vector2(halfWidth * 2f, height), 0f, SmashDamage);
     }
 
-    // Mossback이 죽으면 날아다니던 발사체를 모두 없앤다. (죽은 뒤에 플레이어가 맞지 않게 한다)
+    // Mossback이 죽으면 날아다니던 발사체와 투하물(바닥에 남은 것 포함)을 모두 없앤다. (죽은 뒤에 플레이어가 맞지 않게 한다)
     private void OnMossbackDied()
     {
         ClearProjectiles();
+        ClearDrops();
+    }
+
+    // 이미 사라진(풀로 돌아간) 투하물을 기록에서 뺀다. 풀에서 다시 꺼낸 투하물이 기록에 두 번 들어가지 않도록 새로 떨어뜨리기 전에 호출한다.
+    private void RemoveFinishedDrops()
+    {
+        for (int i = _drops.Count - 1; i >= 0; i--)
+        {
+            if (_drops[i] == null || !_drops[i].IsActive)
+            {
+                _drops.RemoveAt(i);
+            }
+        }
+    }
+
+    private void ClearDrops()
+    {
+        for (int i = 0; i < _drops.Count; i++)
+        {
+            // 씬이 닫히는 중에는 투하물이 먼저 파괴되어 있을 수 있다.
+            if (_drops[i] != null)
+            {
+                _drops[i].Finish();
+            }
+        }
+
+        _drops.Clear();
+        _remainingDrop = null;
     }
 
     // 이미 사라진(풀로 돌아간) 발사체를 기록에서 뺀다. 풀에서 다시 꺼낸 발사체가 기록에 두 번 들어가지 않도록 새로 쏘기 전에 호출한다.
