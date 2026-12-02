@@ -1,6 +1,7 @@
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 // 전투 씬 시작 흐름을 담당한다. BattleManagers에 포함되어 전투 씬에만 존재한다.
 // 순서: 다른 전투 매니저 준비 대기 → 전투 구성 받기(테스트용 플레이어 해금·룬 장착 적용) → 캐릭터 생성 → 정해진 순서로 Init(플레이어 → 보스) → 테스트용 플레이어 스탯 보정 적용 → 체력바·보스 패턴 게이지 연결 → BattleReadyEvent 발행
@@ -35,6 +36,16 @@ public class BattleSceneInitialManager : MonoBehaviour
     [Tooltip("전투를 시작할 때 플레이어 스탯에 걸어 둘 % 보정입니다. 패시브 룬·장비로 스탯을 보정하는 흐름이 생기기 전까지 테스트용으로 씁니다.\n같은 스탯을 여러 줄 넣으면 합쳐서(합연산) 적용됩니다. 비워 두면(기본) 기본 스탯 그대로입니다.")]
     [SerializeField] private PlayerStatModifier[] _testStatModifiers = new PlayerStatModifier[0];
 
+    [Header("플레이어 실드 (테스트용, 임시)")]
+    [Tooltip("전투 중 이 키를 누르면 플레이어에게 실드를 겁니다. 실드를 주는 룬·스킬이 생기기 전까지 테스트용으로 씁니다. (기본: 키보드 위쪽 숫자 1)\nNone이면 키를 쓰지 않습니다. 일시정지 중이거나 플레이어가 죽은 뒤에는 걸리지 않습니다.")]
+    [SerializeField] private Key _testShieldKey = Key.Digit1;
+
+    [Tooltip("테스트 키를 한 번 누를 때 거는 실드의 양입니다. 누를 때마다 따로 쌓입니다.")]
+    [SerializeField, Min(0f)] private float _testShieldAmount = 50f;
+
+    [Tooltip("테스트 키로 건 실드의 지속 시간입니다. 0이면 시간 제한 없이 피해로 깎일 때까지 남습니다. (단위: 초)")]
+    [SerializeField, Min(0f)] private float _testShieldDuration = 0f;
+
     [Header("소환 위치")]
     [Tooltip("플레이어를 소환할 위치입니다. 씬에 둔 스폰 포인트 오브젝트를 연결합니다.")]
     [SerializeField] private Transform _playerSpawnPoint;
@@ -52,12 +63,41 @@ public class BattleSceneInitialManager : MonoBehaviour
     [Tooltip("소환한 보스의 패턴 게이지를 표시할 UI(보스 체력바 아래)입니다. 보스에 패턴 게이지가 없으면 숨깁니다. 비워 두면 연결하지 않습니다.")]
     [SerializeField] private PatternGaugeBar _bossPatternGaugeBar;
 
+    // 소환한 플레이어. 테스트용 실드 키가 쓴다. (Init에 실패하면 null)
+    private Player _player;
+
     // 전투 준비가 끝났는지 여부. 끝나면 BattleReadyEvent도 발행된다. (이벤트를 놓친 늦은 구독자가 확인하는 용도)
     public bool IsReady { get; private set; }
 
     private void Start()
     {
         InitializeBattleAsync(destroyCancellationToken).Forget();
+    }
+
+    private void Update()
+    {
+        UpdateTestShieldKey();
+    }
+
+    // 테스트용 실드 키를 누르면 플레이어에게 실드를 건다. (실드를 주는 룬·스킬이 생기면 없앤다, GDD 6.7)
+    private void UpdateTestShieldKey()
+    {
+        if (_testShieldKey == Key.None || _player == null || Keyboard.current == null)
+        {
+            return;
+        }
+
+        if (!Keyboard.current[_testShieldKey].wasPressedThisFrame)
+        {
+            return;
+        }
+
+        if (GameManager.HasInstance && GameManager.Instance.IsPaused)
+        {
+            return;
+        }
+
+        _player.Vital.AddShield(_testShieldAmount, _testShieldDuration, this);
     }
 
     private async UniTaskVoid InitializeBattleAsync(CancellationToken cancellationToken)
@@ -91,6 +131,7 @@ public class BattleSceneInitialManager : MonoBehaviour
         if (isPlayerReady)
         {
             ApplyTestStatModifiers(player);
+            _player = player;
         }
 
         // Init에 실패한 캐릭터의 체력바는 연결하지 않는다. (실패 원인은 캐릭터가 에러로 알린다)

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using UnityEngine;
@@ -10,10 +11,29 @@ using UnityEngine;
 //    상대의 사망은 각 캐릭터가 알려 준다. (적: 타깃 플레이어의 Died, 플레이어: 보스의 CharacterDiedEvent)
 //  - 사망을 미루는 캐릭터(플레이어, SetDefersDeath)는 치명 피해를 입어도 프레임 끝까지 사망 확정을 미룬다.
 //    같은 프레임에 상대(보스)도 죽으면 플레이어가 이기므로 죽지 않은 것으로 한다.
+// 실드 (GDD 6.7)
+//  - 체력보다 먼저 피해를 받아 내는 별도의 양이다. 룬·스킬 등 실드를 주는 쪽이 AddShield로 건다. (플레이어·적 공용)
+//  - 실드는 건 쪽마다 따로 쌓인다. 저마다 양과 지속 시간을 가지며 총량은 그 합이다. 지속 시간이 끝난 실드는 그것만 사라진다.
+//  - 피해는 먼저 사라질 실드(지속 시간이 먼저 끝나는 것)부터 깎고, 남은 피해가 체력을 깎는다. 시간 제한이 없는 실드는 맨 나중에 깎인다.
+//  - 실드가 피해를 모두 막아도 맞은 것으로 처리한다. (Damaged가 호출되어 피격 반응·무적이 평소처럼 일어난다)
+//  - 무적·피해 무효 중에는 실드도 깎이지 않는다. 실드는 최대 체력·회복과 관계없고, 체력의 하한(최소 체력 등)은 체력에만 적용한다.
+//  - 사망을 미룬 치명 피해가 같은 프레임의 상대 사망으로 취소되어도(DeathAverted) 그 피해에 깎인 실드는 되돌리지 않는다. (체력만 되돌린다)
 public class CharacterVital : MonoBehaviour, IDamageable
 {
+    // 실드 하나. 건 쪽(Source)마다 따로 쌓인다.
+    private struct ShieldEntry
+    {
+        public float Amount;
+        // 사라지는 시각 (Time.time 기준). 시간 제한이 없으면 양의 무한대다.
+        public float EndTime;
+        public object Source;
+    }
+
     // 상대가 죽은 뒤 피해로 내려갈 수 있는 최소 체력
     private const float OpponentDeadMinimumHealth = 1f;
+
+    // 걸려 있는 실드들. 건 순서대로 들어 있다.
+    private readonly List<ShieldEntry> _shields = new List<ShieldEntry>();
 
     // 무적이 끝나는 시각. Time.time 기준이라 타임스케일이 0이면(히트스톱 등) 무적 시간도 함께 멈춘다.
     private float _invincibleEndTime = float.NegativeInfinity;
@@ -52,6 +72,8 @@ public class CharacterVital : MonoBehaviour, IDamageable
     public float MinimumHealth { get; private set; }
     // 피해로 내려갈 수 있는 실제 최소 체력. 상대가 죽었으면 최소 체력(MinimumHealth)과 1 중 높은 쪽이다.
     private float HealthFloor => _isOpponentDead ? Mathf.Max(MinimumHealth, OpponentDeadMinimumHealth) : MinimumHealth;
+    // 걸려 있는 실드의 총량. 0이면 실드가 없다.
+    public float Shield { get; private set; }
 
     public event Action<DamageInfo> Damaged;
     // 피해 무효 중에 맞았을 때 호출된다. 체력은 그대로이며 Damaged는 호출되지 않는다. (피해 무효 전용 피격음 등)
@@ -64,9 +86,13 @@ public class CharacterVital : MonoBehaviour, IDamageable
     public event Action Depleted;
     // 초기화·피해·회복·충전으로 체력이 바뀔 때마다 호출된다. (체력바 등 이 캐릭터를 직접 참조하는 UI용) 바뀐 값은 CurrentHealth/MaxHealth로 읽는다.
     public event Action HealthChanged;
+    // 실드가 생기거나, 피해로 깎이거나, 시간이 다 되어 사라질 때마다 호출된다. (체력바의 실드 칸용) 바뀐 총량은 Shield로 읽는다.
+    public event Action ShieldChanged;
 
     public void Initialize(float maxHealth)
     {
+        ClearShieldsSilently();
+        ShieldChanged?.Invoke();
         MaxHealth = maxHealth;
         CurrentHealth = maxHealth;
         _invincibleEndTime = float.NegativeInfinity;
@@ -165,6 +191,150 @@ public class CharacterVital : MonoBehaviour, IDamageable
         _invincibleEndTime = Mathf.Max(_invincibleEndTime, Time.time + duration);
     }
 
+    // 실드를 건다. amount: 실드 양, duration: 지속 시간(초, 0 이하면 시간 제한 없음), source: 건 쪽(룬, 스킬 등). 나중에 RemoveShields로 걷을 때의 열쇠다.
+    // 같은 source가 여러 번 걸면 그만큼 따로 쌓인다. 죽었거나 소진 상태면 걸리지 않는다. 지속 시간은 게임 시간(Time.time)으로 센다.
+    public void AddShield(float amount, float duration, object source)
+    {
+        if (amount <= 0f || IsDead || IsDepleted || _isDeathPending)
+        {
+            return;
+        }
+
+        float endTime = duration > 0f ? Time.time + duration : float.PositiveInfinity;
+        _shields.Add(new ShieldEntry { Amount = amount, EndTime = endTime, Source = source });
+        RefreshShield();
+    }
+
+    // source가 건 실드를 모두 걷는다. (실드를 주던 룬을 뺐을 때 등)
+    public void RemoveShields(object source)
+    {
+        bool isRemoved = false;
+
+        for (int i = _shields.Count - 1; i >= 0; i--)
+        {
+            if (ReferenceEquals(_shields[i].Source, source))
+            {
+                _shields.RemoveAt(i);
+                isRemoved = true;
+            }
+        }
+
+        if (isRemoved)
+        {
+            RefreshShield();
+        }
+    }
+
+    // 걸려 있는 실드를 모두 없앤다.
+    public void ClearShields()
+    {
+        if (_shields.Count == 0)
+        {
+            return;
+        }
+
+        ClearShieldsSilently();
+        ShieldChanged?.Invoke();
+    }
+
+    // 지속 시간이 끝난 실드를 걷는다. 실드가 없으면 아무것도 하지 않는다.
+    private void Update()
+    {
+        if (_shields.Count == 0)
+        {
+            return;
+        }
+
+        bool isRemoved = false;
+        float now = Time.time;
+
+        for (int i = _shields.Count - 1; i >= 0; i--)
+        {
+            if (_shields[i].EndTime <= now)
+            {
+                _shields.RemoveAt(i);
+                isRemoved = true;
+            }
+        }
+
+        if (isRemoved)
+        {
+            RefreshShield();
+        }
+    }
+
+    // 피해를 실드로 받아 낸다. 먼저 사라질 실드부터 깎으며, 다 깎인 실드는 걷는다. 실드로 다 막지 못하고 남은 피해를 돌려준다. (모두 막았으면 0)
+    // 총량(Shield)만 갱신하고 ShieldChanged는 알리지 않는다. 체력까지 바꾼 뒤에 TakeDamage가 알린다.
+    private float AbsorbWithShield(float damage)
+    {
+        if (_shields.Count == 0)
+        {
+            return damage;
+        }
+
+        while (damage > 0f && _shields.Count > 0)
+        {
+            int index = GetFirstExpiringShieldIndex();
+            ShieldEntry entry = _shields[index];
+
+            if (entry.Amount <= damage)
+            {
+                damage -= entry.Amount;
+                _shields.RemoveAt(index);
+            }
+            else
+            {
+                entry.Amount -= damage;
+                damage = 0f;
+                _shields[index] = entry;
+            }
+        }
+
+        Shield = SumShields();
+        return damage;
+    }
+
+    // 지속 시간이 가장 먼저 끝나는 실드의 위치. 끝나는 시각이 같으면 먼저 건 실드다. (시간 제한이 없는 실드는 맨 나중)
+    private int GetFirstExpiringShieldIndex()
+    {
+        int index = 0;
+
+        for (int i = 1; i < _shields.Count; i++)
+        {
+            if (_shields[i].EndTime < _shields[index].EndTime)
+            {
+                index = i;
+            }
+        }
+
+        return index;
+    }
+
+    // 실드 총량을 다시 더하고 알린다.
+    private void RefreshShield()
+    {
+        Shield = SumShields();
+        ShieldChanged?.Invoke();
+    }
+
+    private float SumShields()
+    {
+        float total = 0f;
+
+        for (int i = 0; i < _shields.Count; i++)
+        {
+            total += _shields[i].Amount;
+        }
+
+        return total;
+    }
+
+    private void ClearShieldsSilently()
+    {
+        _shields.Clear();
+        Shield = 0f;
+    }
+
     public bool TakeDamage(DamageInfo damageInfo)
     {
         if (IsDead || IsDepleted || _isDeathPending || IsInvincible || damageInfo.Amount <= 0f)
@@ -172,7 +342,7 @@ public class CharacterVital : MonoBehaviour, IDamageable
             return false;
         }
 
-        // 맞은 것으로 처리하되 피해는 0으로 알린다. (히트 이펙트와 0 데미지 숫자는 DamageTakenEvent 구독자가 띄운다)
+        // 맞은 것으로 처리하되 피해는 0으로 알린다. (히트 이펙트와 0 데미지 숫자는 DamageTakenEvent 구독자가 띄운다) 실드도 깎이지 않는다.
         if (IsDamageNullified)
         {
             DamageNullified?.Invoke(damageInfo);
@@ -180,13 +350,24 @@ public class CharacterVital : MonoBehaviour, IDamageable
             return true;
         }
 
+        // 실드가 먼저 받아 내고, 남은 피해만 체력을 깎는다. (실드가 다 막아도 맞은 것으로 처리한다)
+        // 실드와 체력을 모두 바꾼 뒤에 알려, 구독자가 항상 새 실드와 새 체력을 함께 보게 한다.
+        float remainingDamage = AbsorbWithShield(damageInfo.Amount);
+        float shieldAbsorbed = damageInfo.Amount - remainingDamage;
         float previousHealth = CurrentHealth;
-        CurrentHealth = Mathf.Max(Mathf.Min(previousHealth, HealthFloor), previousHealth - damageInfo.Amount);
+        CurrentHealth = Mathf.Max(Mathf.Min(previousHealth, HealthFloor), previousHealth - remainingDamage);
+
+        if (shieldAbsorbed > 0f)
+        {
+            ShieldChanged?.Invoke();
+        }
+
         HealthChanged?.Invoke();
         Damaged?.Invoke(damageInfo);
 
-        // 연출 시스템(데미지 숫자 등)용. 체력보다 큰 피해는 실제로 깎인 양만 알린다.
-        EventBus<DamageTakenEvent>.Publish(new DamageTakenEvent(gameObject, damageInfo.Instigator, previousHealth - CurrentHealth, damageInfo.HitPoint, damageInfo.IsCritical));
+        // 연출 시스템(데미지 숫자 등)용. 실드가 받아 낸 양과 실제로 깎인 체력을 합쳐 알린다. (체력보다 큰 피해는 실제로 깎인 양만)
+        float healthLost = previousHealth - CurrentHealth;
+        EventBus<DamageTakenEvent>.Publish(new DamageTakenEvent(gameObject, damageInfo.Instigator, shieldAbsorbed + healthLost, damageInfo.HitPoint, damageInfo.IsCritical, shieldAbsorbed));
 
         // 위의 Damaged 구독자는 체력을 모두 잃은 이 피격을 치명 피해(IsDead)로 본다. 소진 상태는 그 뒤에 시작한다.
         if (IsDead)
@@ -240,6 +421,8 @@ public class CharacterVital : MonoBehaviour, IDamageable
 
     private void AnnounceDeath()
     {
+        // 죽은 뒤에는 피해를 받지 않으므로 남은 실드를 치운다. (체력바에 실드 칸이 남지 않게 한다)
+        ClearShields();
         Died?.Invoke();
         // 연출 시스템(KO 연출 등)용. 사망 상태 전환까지 끝난 뒤에 알린다.
         EventBus<CharacterDiedEvent>.Publish(new CharacterDiedEvent(gameObject));
