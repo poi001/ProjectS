@@ -44,12 +44,8 @@ public class UIClosePrompt : MonoBehaviour
     {
         _enabledTime = Time.unscaledTime;
 
-        // 프로젝트의 입력 에셋에 있는 액션은 기본으로 꺼져 있으므로 창이 열려 있는 동안만 켠다.
-        // (플레이어는 같은 에셋을 복사한 자기 인스턴스를 쓰므로 여기서 켜고 꺼도 플레이어 입력에는 영향이 없다)
-        if (_closeAction != null && _closeAction.action != null)
-        {
-            _closeAction.action.Enable();
-        }
+        // 프로젝트의 입력 에셋에 있는 액션은 기본으로 꺼져 있으므로 창이 열려 있는 동안만 켠다. (UIInputActions)
+        UIInputActions.Acquire(_closeAction);
 
         if (_canvasGroup == null)
         {
@@ -67,10 +63,7 @@ public class UIClosePrompt : MonoBehaviour
 
     private void OnDisable()
     {
-        if (_closeAction != null && _closeAction.action != null)
-        {
-            _closeAction.action.Disable();
-        }
+        UIInputActions.Release(_closeAction);
 
         if (_blinkTween != null)
         {
@@ -96,7 +89,7 @@ public class UIClosePrompt : MonoBehaviour
 
     private bool WasClosePressed()
     {
-        if (_closeAction != null && _closeAction.action != null && _closeAction.action.WasPressedThisFrame())
+        if (UIInputActions.WasPressedThisFrame(_closeAction))
         {
             return true;
         }

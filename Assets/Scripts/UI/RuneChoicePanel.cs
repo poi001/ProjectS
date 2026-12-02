@@ -15,7 +15,7 @@ using UnityEngine.UI;
 //    누른 채로 다시 패널 위로 돌아오면 다시 눌린 모습이 된다. (그대로 떼면 고르게 되므로 눌린 모습을 다시 보여 준다)
 //  - 공격키로 고르면(창이 버튼에 Submit을 보낸다) 작아졌다가 돌아오는 연출을 이어서 보여 준 뒤 확정된다.
 // 연출은 자식 Visual만 움직인다. 클릭 판정을 받는 패널 루트는 움직이지 않아, 기울거나 작아져도 마우스가 패널 밖으로 벗어나지 않는다.
-public class RuneChoicePanel : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler, ISelectHandler
+public class RuneChoicePanel : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler, IPointerDownHandler, IPointerUpHandler, ISelectHandler, IDeselectHandler
 {
     [Header("참조")]
     [Tooltip("패널 전체를 덮는 버튼입니다. 패널 루트에 있으며 클릭 판정을 받습니다. 선택·강조 색은 이 버튼의 Color Tint로 정합니다.")]
@@ -32,22 +32,14 @@ public class RuneChoicePanel : MonoBehaviour, IPointerEnterHandler, IPointerExit
     [SerializeField] private TMP_Text _descriptionText;
 
     [Header("갈래 표시")]
-    [Tooltip("공격 룬의 갈래 문구입니다. 한글 TMP 폰트가 생기기 전까지는 영문으로 둡니다.")]
-    [SerializeField] private string _attackLabel = "ATTACK";
-    [Tooltip("공격 룬의 갈래 표시 색입니다. (빨강 계열)")]
-    [SerializeField] private Color _attackColor = new Color(0.75f, 0.2f, 0.2f, 1f);
-    [Tooltip("방어 룬의 갈래 문구입니다.")]
-    [SerializeField] private string _defenseLabel = "DEFENSE";
-    [Tooltip("방어 룬의 갈래 표시 색입니다. (파랑 계열)")]
-    [SerializeField] private Color _defenseColor = new Color(0.2f, 0.4f, 0.8f, 1f);
-    [Tooltip("보조 룬의 갈래 문구입니다.")]
-    [SerializeField] private string _supportLabel = "SUPPORT";
-    [Tooltip("보조 룬의 갈래 표시 색입니다. (초록 계열)")]
-    [SerializeField] private Color _supportColor = new Color(0.2f, 0.6f, 0.3f, 1f);
+    [Tooltip("갈래(공격·방어·보조)마다 표시할 문구와 색입니다.")]
+    [SerializeField] private RuneCategoryStyle _categoryStyle = new RuneCategoryStyle();
 
     [Header("연출")]
     [Tooltip("기울임·눌림 연출로 움직이는 오브젝트입니다. 패널의 그림 전체를 담은 자식 Visual을 연결합니다. 비워 두면 연출 없이 동작합니다.")]
     [SerializeField] private RectTransform _visual;
+    [Tooltip("이 패널이 선택되어 있는 동안에만 켜 두는 선택 표시(꺾쇠 커서) 오브젝트입니다. Visual 아래에 두면 기울임·눌림 연출과 함께 움직입니다. 비워 두면 버튼의 색 변화로만 표시합니다.")]
+    [SerializeField] private GameObject _selectedFrame;
     [Tooltip("마우스를 올리거나 키보드로 선택을 옮겨 왔을 때 좌우로 기울어지는 최대 각도입니다. (단위: 도)")]
     [SerializeField, Min(0f)] private float _tiltAngle = 3f;
     [Tooltip("좌우로 기울어지는 횟수입니다. 한쪽으로 기울었다가 반대쪽으로 기울고 돌아오는 것이 1번입니다.")]
@@ -100,6 +92,7 @@ public class RuneChoicePanel : MonoBehaviour, IPointerEnterHandler, IPointerExit
 
         // 창이 닫혀 패널이 꺼질 때 트윈이 남지 않게 하고, 다음에 열릴 때 기울거나 작아진 채로 나오지 않게 한다.
         ResetEffects();
+        SetSelectedFrameVisible(false);
     }
 
     // 룬 정보로 패널을 채운다. 진행 중이던 연출은 멈추고 원래 모습으로 되돌린다.
@@ -125,12 +118,12 @@ public class RuneChoicePanel : MonoBehaviour, IPointerEnterHandler, IPointerExit
 
         if (_categoryText != null)
         {
-            _categoryText.text = GetCategoryLabel(rune.Category);
+            _categoryText.text = _categoryStyle.GetLabel(rune.Category);
         }
 
         if (_categoryBackground != null)
         {
-            _categoryBackground.color = GetCategoryColor(rune.Category);
+            _categoryBackground.color = _categoryStyle.GetColor(rune.Category);
         }
     }
 
@@ -224,9 +217,24 @@ public class RuneChoicePanel : MonoBehaviour, IPointerEnterHandler, IPointerExit
     // 창이 열릴 때의 첫 선택이나 풀린 선택을 되돌리는 경우(코드로 선택)에는 기울이지 않는다.
     public void OnSelect(BaseEventData eventData)
     {
+        SetSelectedFrameVisible(true);
+
         if (eventData is AxisEventData)
         {
             PlayTilt();
+        }
+    }
+
+    public void OnDeselect(BaseEventData eventData)
+    {
+        SetSelectedFrameVisible(false);
+    }
+
+    private void SetSelectedFrameVisible(bool isVisible)
+    {
+        if (_selectedFrame != null && _selectedFrame.activeSelf != isVisible)
+        {
+            _selectedFrame.SetActive(isVisible);
         }
     }
 
@@ -356,32 +364,6 @@ public class RuneChoicePanel : MonoBehaviour, IPointerEnterHandler, IPointerExit
         {
             _scaleTween.Kill();
             _scaleTween = null;
-        }
-    }
-
-    private string GetCategoryLabel(RuneCategory category)
-    {
-        switch (category)
-        {
-            case RuneCategory.Defense:
-                return _defenseLabel;
-            case RuneCategory.Support:
-                return _supportLabel;
-            default:
-                return _attackLabel;
-        }
-    }
-
-    private Color GetCategoryColor(RuneCategory category)
-    {
-        switch (category)
-        {
-            case RuneCategory.Defense:
-                return _defenseColor;
-            case RuneCategory.Support:
-                return _supportColor;
-            default:
-                return _attackColor;
         }
     }
 }

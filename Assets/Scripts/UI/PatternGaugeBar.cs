@@ -4,8 +4,7 @@ using UnityEngine.UI;
 
 // 보스 패턴 게이지 UI. 보스 체력바 아래에 둔다. 연결된 PatternGauge의 Changed를 구독해 채움 비율을 바로 갱신한다.
 // 대상은 인스펙터에서 지정하거나, 실행 중 Bind로 바꾼다. 게이지를 쓰지 않는 보스(PatternGauge가 null)를 Bind하면 숨겨진다.
-// 채움 비율 표현은 HPBar와 같다. Image가 스프라이트가 있는 Filled 타입이면 fillAmount를,
-// 그 외에는 RectTransform의 anchorMax.x로 표현한다. (anchorMin.x = 0, 왼쪽에서 오른쪽으로 채움)
+// 채움 비율을 Image에 넣는 방식은 UIFill을 따른다. (스프라이트가 없어도 동작한다)
 // 게이지가 꽉 차면 바가 한 번 튕기고, 꽉 찬 동안 채움 색이 원래 색과 강조 색 사이를 오가며 깜빡인다. (DOTween, 게임 시간 기준)
 // 꽉 찬 상태가 끝나면(게이지 감소, 대상 교체, 비활성화) 원래 색과 크기로 돌아온다.
 // 보스가 게이지의 강조를 꺼 두면(PatternGauge.SetFullEmphasisEnabled) 꽉 차도 튕기거나 깜빡이지 않는다.
@@ -176,22 +175,6 @@ public class PatternGaugeBar : MonoBehaviour
 
     private void ApplyRatio(float ratio)
     {
-        if (_fillImage == null)
-        {
-            return;
-        }
-
-        ratio = Mathf.Clamp01(ratio);
-
-        if (_fillImage.type == Image.Type.Filled && _fillImage.sprite != null)
-        {
-            _fillImage.fillAmount = ratio;
-            return;
-        }
-
-        RectTransform rectTransform = _fillImage.rectTransform;
-        Vector2 anchorMax = rectTransform.anchorMax;
-        anchorMax.x = ratio;
-        rectTransform.anchorMax = anchorMax;
+        UIFill.SetHorizontal(_fillImage, Mathf.Clamp01(ratio));
     }
 }

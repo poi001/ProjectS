@@ -4,8 +4,7 @@ using UnityEngine.UI;
 // 룬 슬롯 하나의 표시. 장착된 룬 아이콘과 (액티브 룬의) 재사용 대기시간을 보여 준다.
 // 재사용 대기 중에는 아직 차지 않은 아래쪽을 어둡게 덮고, 시간이 지날수록 위에서 아래로 색이 차오른다.
 // 룬 시스템 연동은 추후. 외부에서 SetRune / Clear / SetCooldown을 호출한다.
-// 스프라이트 없이도 동작하도록, 덮개 Image가 스프라이트가 있는 Filled 타입이면 fillAmount를(Vertical, Origin Bottom으로 설정),
-// 그 외에는 RectTransform의 anchorMax.y로 덮는 높이를 표현한다. (anchorMin.y = 0, 아래에서부터 덮음)
+// 덮는 높이를 Image에 넣는 방식은 UIFill을 따른다. (아래에서부터 덮음. 스프라이트가 없어도 동작한다)
 public class RuneSlot : MonoBehaviour
 {
     [Header("참조")]
@@ -45,16 +44,6 @@ public class RuneSlot : MonoBehaviour
     {
         float remainingRatio = duration > 0f ? Mathf.Clamp01(remainingTime / duration) : 0f;
         _cooldownImage.enabled = remainingRatio > 0f;
-
-        if (_cooldownImage.type == Image.Type.Filled && _cooldownImage.sprite != null)
-        {
-            _cooldownImage.fillAmount = remainingRatio;
-            return;
-        }
-
-        RectTransform rectTransform = _cooldownImage.rectTransform;
-        Vector2 anchorMax = rectTransform.anchorMax;
-        anchorMax.y = remainingRatio;
-        rectTransform.anchorMax = anchorMax;
+        UIFill.SetVertical(_cooldownImage, remainingRatio);
     }
 }
